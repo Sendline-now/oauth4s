@@ -92,10 +92,13 @@ final class ValuesSpec extends AnyWordSpec, Matchers:
 
   "a flow" should {
     val verifier = CodeVerifier.parse("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk").toOption
-    val flow     = AuthorizationFlow("https://auth.example.com/authorize?state=s1", State("s1"), RedirectUri("https://app.example.com/cb"), verifier, Some(Nonce("n1")))
+    val flow     =
+      AuthorizationFlow("https://auth.example.com/authorize?state=s1", State("s1"), RedirectUri("https://app.example.com/cb"))
+        .withVerifier(verifier)
+        .withNonce(Some(Nonce("n1")))
 
     "come back the same from the strings it is stored as, with or without a verifier and a nonce" in {
-      val bare = flow.copy(verifier = None, nonce = None)
+      val bare = flow.withVerifier(None).withNonce(None)
 
       (AuthorizationFlow.fromFields(flow.toFields), AuthorizationFlow.fromFields(bare.toFields), bare.toFields.keySet) shouldBe (
         Right(flow),

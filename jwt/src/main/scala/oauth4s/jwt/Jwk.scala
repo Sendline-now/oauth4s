@@ -17,8 +17,43 @@ enum JwkKey:
       case Symmetric(_)         => "Symmetric"
       case Unsupported(keyType) => s"Unsupported($keyType)"
 
-final case class Jwk(key: JwkKey, keyId: Option[String], algorithm: Option[String], use: Option[String]):
+final class Jwk private (
+    val key: JwkKey,
+    val keyId: Option[String],
+    val algorithm: Option[String],
+    val use: Option[String],
+):
   def isSigningKey: Boolean = use.forall(_ == "sig")
+
+  def withKey(value: JwkKey): Jwk = copy(key = value)
+
+  def withKeyId(value: Option[String]): Jwk = copy(keyId = value)
+
+  def withAlgorithm(value: Option[String]): Jwk = copy(algorithm = value)
+
+  def withUse(value: Option[String]): Jwk = copy(use = value)
+
+  override def equals(other: Any): Boolean =
+    other match
+      case that: Jwk => key == that.key && keyId == that.keyId && algorithm == that.algorithm && use == that.use
+      case _         => false
+
+  override def hashCode: Int = Vector[Any](key, keyId, algorithm, use).hashCode
+
+  override def toString: String = s"Jwk($key, keyId = $keyId, algorithm = $algorithm, use = $use)"
+
+  private def copy(
+      key: JwkKey = key,
+      keyId: Option[String] = keyId,
+      algorithm: Option[String] = algorithm,
+      use: Option[String] = use,
+  ): Jwk =
+    new Jwk(
+      key = key,
+      keyId = keyId,
+      algorithm = algorithm,
+      use = use,
+    )
 
   def supports(expected: JwsAlgorithm): Boolean =
     val fits = key match
@@ -31,13 +66,15 @@ final case class Jwk(key: JwkKey, keyId: Option[String], algorithm: Option[Strin
 
 object Jwk:
 
+  def apply(key: JwkKey): Jwk = new Jwk(key, None, None, None)
+
   def fromJson(json: Json): Either[JwtError, Jwk] =
     for
       keyType <- json.string("kty").toRight(JwtError.InvalidKey("it has no 'kty'"))
       key     <- material(json, keyType)
-    yield Jwk(key, json.string("kid"), json.string("alg"), json.string("use"))
+    yield new Jwk(key, json.string("kid"), json.string("alg"), json.string("use"))
 
-  def symmetric(secret: Array[Byte], keyId: Option[String] = None): Jwk = Jwk(JwkKey.Symmetric(secret.toVector), keyId, None, Some("sig"))
+  def symmetric(secret: Array[Byte], keyId: Option[String] = None): Jwk = new Jwk(JwkKey.Symmetric(secret.toVector), keyId, None, Some("sig"))
 
   private def material(json: Json, keyType: String): Either[JwtError, JwkKey] =
     keyType match

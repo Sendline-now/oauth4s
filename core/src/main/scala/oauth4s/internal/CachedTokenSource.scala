@@ -22,7 +22,7 @@ private[oauth4s] final class CachedTokenSource[F[*]](
         case Some(fresh) => F.pure(fresh)
         case None        =>
           F.map(obtain(state.last)) { obtained =>
-            val kept = obtained.copy(refreshToken = obtained.refreshToken.orElse(state.last.flatMap(_.refreshToken)))
+            val kept = obtained.withRefreshToken(obtained.refreshToken.orElse(state.last.flatMap(_.refreshToken)))
 
             cached.set(CachedTokenSource.State(Some(kept), stale = false))
             kept

@@ -18,10 +18,10 @@ private[oauth4s] object Requests:
     F.handleErrorWith(F.suspend(http.send(request)))(cause => fail(OAuthError.Transport(cause)))
 
   def get[F[*]](url: String, parameters: Iterable[(String, String)], headers: HttpHeaders)(using Effect[F], HttpClient[F]): F[HttpResponse] =
-    send(HttpRequest(HttpMethod.Get, Urls.withQuery(url, parameters), Accept ++ headers, None))
+    send(HttpRequest(HttpMethod.Get, Urls.withQuery(url, parameters)).withHeaders(Accept ++ headers))
 
   def post[F[*]](url: String, form: Iterable[(String, String)], headers: HttpHeaders)(using Effect[F], HttpClient[F]): F[HttpResponse] =
-    send(HttpRequest(HttpMethod.Post, url, Accept ++ Form ++ headers, Some(Urls.formEncode(form))))
+    send(HttpRequest(HttpMethod.Post, url).withHeaders(Accept ++ Form ++ headers).withBody(Some(Urls.formEncode(form))))
 
   def getJson[F[*]](url: String, parameters: Iterable[(String, String)], headers: HttpHeaders)(using F: Effect[F], http: HttpClient[F], codec: JsonCodec): F[Json] =
     F.flatMap(get(url, parameters, headers))(response => lift(Responses.decode(response)(Right(_))))

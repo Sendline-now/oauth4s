@@ -1,6 +1,7 @@
 package oauth4s.runtime.zio
 
 import java.time.Instant
+import java.util.concurrent.CompletableFuture
 
 import scala.util.control.NonFatal
 import scala.concurrent.duration.FiniteDuration
@@ -23,6 +24,8 @@ trait TaskToEffectInstance:
     override def realTime: Task[Instant]             = Clock.instant
     override def blocking[A](a: => A): Task[A]       = ZIO.attemptBlocking(a)
     override def suspend[A](fa: => Task[A]): Task[A] = ZIO.suspend(fa)
+
+    override def fromCompletableFuture[A](future: => CompletableFuture[A]): Task[A] = ZIO.fromCompletionStage(future)
 
 object TaskToEffectInstance extends TaskToEffectInstance:
   private inline def failing[A](inline task: Task[A]): Task[A] =

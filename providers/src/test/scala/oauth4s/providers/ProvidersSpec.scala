@@ -36,12 +36,12 @@ final class ProvidersSpec extends AnyWordSpec, Matchers:
         scenario.sent("scope"),
         scenario.sent.contains("code_challenge"),
         scenario.form.get("client_secret"),
-        scenario.login.map(_.profile.copy(raw = Json.Null)).get
+        scenario.login.map(_.profile.withRaw(Json.Null)).get
       ) shouldBe (
         "openid email profile",
         true,
         Some("secret-1"),
-        UserProfile("google", "g-1", Some("Ann Lee"), None, Some("ann@example.com"), Some(true), Some("https://lh3.example.com/a"), Json.Null),
+        new UserProfile("google", "g-1", Some("Ann Lee"), None, Some("ann@example.com"), Some(true), Some("https://lh3.example.com/a"), Json.Null),
       )
     }
 
@@ -111,13 +111,13 @@ final class ProvidersSpec extends AnyWordSpec, Matchers:
         scenario.sent.contains("code_challenge"),
         scenario.form.contains("code_verifier"),
         secret.map(jwt => (jwt.claims.subject, jwt.header.keyId, jwt.claims.expiresAt.map(_.getEpochSecond - ManualTime.Start.getEpochSecond))),
-        login.profile.copy(raw = Json.Null),
+        login.profile.withRaw(Json.Null),
       ) shouldBe (
         Some("form_post"),
         false,
         false,
         Right((Some("client-1"), Some("KEY1234567"), Some(300L))),
-        UserProfile("apple", "a-1", Some("Ann Lee"), None, Some("ann@privaterelay.appleid.com"), Some(true), None, Json.Null),
+        new UserProfile("apple", "a-1", Some("Ann Lee"), None, Some("ann@privaterelay.appleid.com"), Some(true), None, Json.Null),
       )
     }
   }
@@ -197,7 +197,7 @@ final class ProvidersSpec extends AnyWordSpec, Matchers:
         scenario.form.get("device_id"),
         scenario.form.get("state"),
         scenario.form.contains("client_secret"),
-        login.profile.copy(raw = Json.Null),
+        login.profile.withRaw(Json.Null),
         scenario.requests.last.body,
       ) shouldBe (
         "S256",
@@ -205,7 +205,7 @@ final class ProvidersSpec extends AnyWordSpec, Matchers:
         Some("dev-7"),
         Some(scenario.flow.state.value),
         false,
-        UserProfile("vk", "1234567", Some("Анна Ли"), None, Some("ann@example.com"), None, Some("https://cdn.example.com/a.jpg"), Json.Null),
+        new UserProfile("vk", "1234567", Some("Анна Ли"), None, Some("ann@example.com"), None, Some("https://cdn.example.com/a.jpg"), Json.Null),
         Some("client_id=client-1&access_token=access-1"),
       )
     }
@@ -229,13 +229,13 @@ final class ProvidersSpec extends AnyWordSpec, Matchers:
         scenario.sent("scope"),
         scenario.tokenRequest.header("Authorization"),
         scenario.form.contains("code_verifier"),
-        login.profile.copy(raw = Json.Null)
+        login.profile.withRaw(Json.Null)
       ) shouldBe (
         "https://x.com/i/oauth2/authorize",
         "tweet.read users.read",
         Some(s"Basic ${Base64.getEncoder.encodeToString("client-1:secret-1".getBytes)}"),
         true,
-        UserProfile("x", "2244994945", Some("Ann Lee"), Some("annlee"), Some("ann@example.com"), Some(true), Some("https://pbs.example.com/a.jpg"), Json.Null),
+        new UserProfile("x", "2244994945", Some("Ann Lee"), Some("annlee"), Some("ann@example.com"), Some(true), Some("https://pbs.example.com/a.jpg"), Json.Null),
       )
     }
   }
@@ -290,4 +290,4 @@ object ProvidersSpec:
   def ecJwk(pair: KeyPair, keyId: String): Jwk =
     val point = pair.getPublic.asInstanceOf[ECPublicKey].getW
 
-    Jwk(JwkKey.Ec("P-256", BigInt(point.getAffineX), BigInt(point.getAffineY)), Some(keyId), None, Some("sig"))
+    Jwk(JwkKey.Ec("P-256", BigInt(point.getAffineX), BigInt(point.getAffineY))).withKeyId(Some(keyId)).withUse(Some("sig"))

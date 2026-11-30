@@ -3,21 +3,31 @@
 [← back to the README](README.md)
 
 * [What the artifacts promise](#what-the-artifacts-promise)
+* [Upgrading from 0.1.1 to 1.0.0](#upgrading-from-011-to-100)
 * [What it is built and tested against](#what-it-is-built-and-tested-against)
 * [What it implements](#what-it-implements)
 * [What the providers were checked against](#what-the-providers-were-checked-against)
 
 ## What the artifacts promise
 
-* **Before `1.0.0`, a minor release may break the API.** Every break is listed in [CHANGELOG.md](CHANGELOG.md) with
-  what to change. `versionScheme := "semver-spec"` says so to sbt and to Scala Steward.
-* **From `1.0.0` on, MiMa checks** binary compatibility against the previous release on every build. Every deliberate
-  break inside a major version is then an exclusion in `build.sbt` and an entry here, so nothing is waived silently.
-* New members of `Effect` carry default implementations wherever one exists, as `realTime` and `blocking` do, so an
-  instance of your own keeps compiling across minor releases. `HttpClient` and `JsonCodec` are one and two methods and
+* Binary compatibility within a major version is checked by [MiMa](https://github.com/lightbend/mima) on every
+  build; `versionScheme := "semver-spec"` describes what the artifacts promise.
+* Every deliberate break inside a major version is listed here and carries a matching MiMa exclusion in `build.sbt`,
+  so nothing is waived silently. A major release has no such exceptions: its migration guide below is what the major
+  version covers.
+* Deprecations get at least one minor release before removal.
+* New members of `Effect` carry default implementations, as `realTime`, `blocking` and `fromCompletableFuture` do, so
+  an instance of your own keeps working across minor releases. `HttpClient` and `JsonCodec` are one and two methods and
   are not expected to grow.
 * Configuration types (`OAuthClientConfig`, `Endpoints`, `AuthorizationOptions`, `OidcConfig`, `JwtValidation`) are
   builders with a private constructor, not case classes, so adding an option is not a binary break.
+* So are the types read from a server or carried between requests: `TokenResponse`, `ServerMetadata`,
+  `Introspection`, `DeviceAuthorization`, `AuthorizationFlow`, `HttpRequest`, `Jwk` and `UserProfile`. Each is built
+  from its required fields, `TokenResponse(accessToken, issuedAt)` for instance, and a `with…` method per field takes
+  that field's own type, so `withRefreshToken(None)` clears what `copy` used to. A field a later release adds is one
+  more `with…` method. They compare by value, as the case classes did, and no longer destructure in a pattern.
+* `oauth4s-kyo` depends on a Kyo release candidate. Until Kyo reaches 1.0.0 final, that module sits outside the binary
+  compatibility promise the other artifacts make.
 * `OAuthClient`, `OidcClient`, `Provider`, `TokenSource` and `JwksSource` are traits the library implements. A method
   added to one of them is a source break for an implementation of your own — a decorator, a test double — and is listed
   in the changelog as one.
@@ -26,6 +36,26 @@
   constant changes in a patch release. `config(…)` and `from(config)` are how to pin what a release would otherwise
   move.
 * Everything under an `internal` package is not API, whatever its visibility in the bytecode.
+
+## Upgrading from 0.1.1 to 1.0.0
+
+A major release: MiMa is not asked about `0.1.x`. The source changes are mechanical.
+
+| `0.1.1` | `1.0.0` |
+| --- | --- |
+| `TokenResponse(accessToken, tokenType, expiresIn, …)` | `TokenResponse(accessToken, issuedAt).withExpiresIn(…)…` |
+| `UserProfile("github", id, name, login, email, None, picture, json)` | `UserProfile("github", id, json).withName(name).withUsername(login)…` |
+| `AuthorizationFlow(url, state, redirectUri, verifier, nonce)` | `AuthorizationFlow(url, state, redirectUri).withVerifier(verifier).withNonce(nonce)` |
+| `Jwk(key, keyId, algorithm, use)` | `Jwk(key).withKeyId(keyId).withAlgorithm(algorithm).withUse(use)` |
+| `HttpRequest(method, url, headers, body)` | `HttpRequest(method, url).withHeaders(headers).withBody(body)`, or `HttpRequest.get` and `HttpRequest.post` as before |
+| `ServerMetadata(…)`, `Introspection(…)`, `DeviceAuthorization(…)` | `ServerMetadata(issuer)`, `Introspection(active)`, `DeviceAuthorization(deviceCode, userCode, verificationUri, issuedAt)`, then `with…` |
+| `value.copy(field = x)` | `value.withField(x)` |
+| `case TokenResponse(token, _, _, …) =>` | `case response: TokenResponse =>` and read the fields |
+
+Nothing else changes for calling code: every field is still a `val` of the same name and type, and `fromJson` reads
+what it read. `JdkHttpClient` now sends with `sendAsync`, so on cats-effect, ZIO and Kyo a request in flight holds no
+thread; an `Effect` of your own keeps working through the default `fromCompletableFuture`, which waits in `blocking`.
+`toString` of `AuthorizationFlow` no longer prints the PKCE verifier and the state.
 
 ## What it is built and tested against
 
@@ -37,9 +67,9 @@
 | cats-effect | `3.7.1` |
 | ZIO | `2.1.27` |
 | Kyo | `1.0.0-RC7` |
-| rapid | `2.9.10` |
+| rapid | `2.9.13` |
 | http4s | `0.23.39` (`http4s-client` only) |
-| sttp client | `4.1.3` |
+| sttp client | `4.1.4` |
 | circe | `0.14.17` |
 | zio-json | `1.1.3` |
 | jsoniter-scala | `2.43.0` (`jsoniter-scala-core` only; the macros are yours to add) |

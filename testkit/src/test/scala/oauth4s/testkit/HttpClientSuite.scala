@@ -59,7 +59,7 @@ abstract class HttpClientSuite[F[*]](library: String)(using F: Effect[F]) extend
       val wrong    = oauth(ClientAuthentication.SecretPost(ClientSecret("guess")))
       val flow     = unsafeRun(posted.authorize(redirect))
       val callback = AuthorizationCallback.fromUrl(server.approve(flow.url))
-      val stolen   = flow.copy(verifier = Some(unsafeRun(CodeVerifier.generate[F])))
+      val stolen   = flow.withVerifier(Some(unsafeRun(CodeVerifier.generate[F])))
 
       (
         unsafeRun(posted.clientCredentials(Scope.of("read"))).scope.map(_.render),

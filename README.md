@@ -77,10 +77,10 @@ Runs on JDK 17 or newer. `oauth4s-rapid` needs 21 and `oauth4s-kyo` needs 25, li
 
 ```scala
 libraryDependencies ++= Seq(
-  "now.sendline" %% "oauth4s-cats"      % "0.1.1", // core + cats-effect
-  "now.sendline" %% "oauth4s-http-jdk"  % "0.1.1", // java.net.http: no HTTP library to add
-  "now.sendline" %% "oauth4s-providers" % "0.1.1", // Google, Microsoft, Apple, …; brings oidc and jwt
-  "now.sendline" %% "oauth4s-testkit"   % "0.1.1" % Test,
+  "now.sendline" %% "oauth4s-cats"      % "1.0.0", // core + cats-effect
+  "now.sendline" %% "oauth4s-http-jdk"  % "1.0.0", // java.net.http: no HTTP library to add
+  "now.sendline" %% "oauth4s-providers" % "1.0.0", // Google, Microsoft, Apple, …; brings oidc and jwt
+  "now.sendline" %% "oauth4s-testkit"   % "1.0.0" % Test,
 )
 ```
 
@@ -107,9 +107,9 @@ def signedIn(flow: AuthorizationFlow, requestUrl: String): IO[Login] =
   google.login(flow, AuthorizationCallback.fromUrl(requestUrl))
 ```
 
-`Login` is the tokens and a `UserProfile(provider, id, name, username, email, emailVerified, picture, raw)`. Inside
-`login` the state was compared, the code was exchanged with the PKCE verifier, the ID token was verified against
-Google's keys and the nonce of this flow, and the profile was read.
+`Login` is the tokens and a `UserProfile`: `provider`, `id`, `name`, `username`, `email`, `emailVerified`, `picture`
+and `raw`. Inside `login` the state was compared, the code was exchanged with the PKCE verifier, the ID token was
+verified against Google's keys and the nonce of this flow, and the profile was read.
 
 Every piece is replaceable without touching the code between the imports:
 
@@ -154,7 +154,7 @@ def callback(flow: AuthorizationFlow, requestUrl: String): IO[TokenResponse] =
 
 ### What a flow carries
 
-`AuthorizationFlow` is a plain case class, and it is the whole state of the flow:
+`AuthorizationFlow` is a plain value, and it is the whole state of the flow:
 
 | Field | What it is for |
 | --- | --- |
@@ -688,9 +688,10 @@ def token(config: OAuthClientConfig): Try[TokenResponse] =
   OAuthClient[Try](config).clientCredentials() // the request has happened by the time this returns
 ```
 
-`Effect[F]` is `pure`, `delay`, `map`, `flatMap`, `raiseError`, `handleErrorWith` and `sleep`, plus `realTime` and
-`blocking`, which have defaults that each runtime replaces with its own clock and its own blocking pool. A test clock
-in cats-effect or ZIO therefore moves token expiry with it.
+`Effect[F]` is `pure`, `delay`, `map`, `flatMap`, `raiseError`, `handleErrorWith` and `sleep`, plus `realTime`,
+`blocking` and `fromCompletableFuture`, which have defaults that each runtime replaces with its own clock, its own
+blocking pool and its own way to wait on a future. A test clock in cats-effect or ZIO therefore moves token expiry with
+it.
 
 ## HTTP clients
 
@@ -721,8 +722,8 @@ final class Counted[F[*]](underlying: HttpClient[F], count: String => Unit)(usin
     }
 ```
 
-The JDK client blocks a thread per request, inside `Effect.blocking`, which cats-effect and ZIO run on their blocking
-pools. Use http4s or sttp where that matters.
+The JDK client sends with `sendAsync` and waits through `Effect.fromCompletableFuture`. cats-effect, ZIO and Kyo
+suspend the fiber without holding a thread; `Try` and rapid block one, which on rapid is a virtual thread.
 
 ## JSON codecs
 

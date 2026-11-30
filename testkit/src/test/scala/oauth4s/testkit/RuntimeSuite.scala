@@ -1,6 +1,7 @@
 package oauth4s.testkit
 
 import java.net.ConnectException
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicInteger
 
 import org.scalatest.wordspec.AnyWordSpec
@@ -46,6 +47,15 @@ abstract class RuntimeSuite[F[*]](runtime: String)(using F: Effect[F]) extends A
         run(F.flatMap[Int, Int](F.pure(1))(_ => throw boom)),
         run(F.suspend[Int](throw boom)),
       ) shouldBe (Left(boom), 1, Right(2), Left(boom), Left(boom), Left(boom), Left(boom))
+    }
+
+    "wait on a future it starts only when run, and raise the failure the future completed with rather than its wrapper" in {
+      val boom    = Boom("boom")
+      val started = AtomicInteger(0)
+      val later   = F.fromCompletableFuture(CompletableFuture.supplyAsync(() => started.incrementAndGet()))
+      val before  = started.get()
+
+      (before, unsafeRun(later), run(F.fromCompletableFuture(CompletableFuture.failedFuture[Int](boom)))) shouldBe (0, 1, Left(boom))
     }
 
     "sleep for at least as long as it is asked, by a clock that reads the present" in {

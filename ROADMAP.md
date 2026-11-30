@@ -14,7 +14,6 @@ What is planned, in the order it matters. Nothing here is a promise about a vers
   the same `TokenSource` interface.
 - **`private_key_jwt` client authentication (RFC 7523).** `JwtSigner` and `ClientAuthentication.SecretMinted` are most
   of it; what is missing is the `client_assertion` form of the request.
-- **A non-blocking JDK client.** `sendAsync` needs an asynchronous boundary that `Effect` does not have yet.
 
 ## Later
 

@@ -21,9 +21,7 @@ object JdkHttpClient:
 
   def from[F[*]](client: JavaHttpClient, timeout: FiniteDuration = DefaultTimeout)(using F: Effect[F]): HttpClient[F] = new HttpClient[F]:
     def send(request: HttpRequest): F[HttpResponse] =
-      F.blocking {
-        val response = client.send(toJava(request, timeout), JavaHttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-
+      F.map(F.fromCompletableFuture(client.sendAsync(toJava(request, timeout), JavaHttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)))) { response =>
         HttpResponse(response.statusCode(), headersOf(response), response.body())
       }
 

@@ -120,7 +120,7 @@ final class RecipesItSpec extends AnyWordSpec, Matchers, BeforeAndAfterAll:
           tokens  <- oauth.complete(flow, AuthorizationCallback.fromUrl(server.approve(flow.url)))
           _       <- sessions.signedIn("ann", tokens)
           same    <- sessions.accessToken("ann")
-          _       <- sessions.signedIn("ann", tokens.copy(issuedAt = tokens.issuedAt.minusSeconds(7200)))
+          _       <- sessions.signedIn("ann", tokens.withIssuedAt(tokens.issuedAt.minusSeconds(7200)))
           renewed <- sessions.accessToken("ann")
           again   <- sessions.accessToken("ann")
           nobody  <- sessions.accessToken("bob")

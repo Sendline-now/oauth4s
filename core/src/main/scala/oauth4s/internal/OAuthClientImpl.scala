@@ -35,13 +35,7 @@ private[oauth4s] final class OAuthClientImpl[F[*]](
               config.authorizationParameters ++
               options.parameters
 
-          AuthorizationFlow(
-            url = Urls.withQuery(endpoint.value, Urls.merge(parameters)),
-            state = state,
-            redirectUri = redirectUri,
-            verifier = verifier,
-            nonce = nonce,
-          )
+          AuthorizationFlow(Urls.withQuery(endpoint.value, Urls.merge(parameters)), state, redirectUri).withVerifier(verifier).withNonce(nonce)
         }
   end authorize
 
