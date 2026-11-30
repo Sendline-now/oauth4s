@@ -34,7 +34,7 @@ object Strava:
 
   def profile(json: Json): Either[OAuthError, UserProfile] =
     ProviderImpl.required(json, "id").map { id =>
-      UserProfile(
+      new UserProfile(
         provider = Name,
         id = id,
         name = ProviderImpl.joined(json.string("firstname"), json.string("lastname")),

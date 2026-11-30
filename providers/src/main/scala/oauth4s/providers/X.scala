@@ -35,7 +35,7 @@ object X:
     val user = json.field("data").getOrElse(json)
 
     ProviderImpl.required(user, "id").map { id =>
-      UserProfile(
+      new UserProfile(
         provider = Name,
         id = id,
         name = user.string("name"),

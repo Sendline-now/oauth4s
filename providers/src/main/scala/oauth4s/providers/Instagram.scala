@@ -42,7 +42,7 @@ object Instagram:
 
   def profile(json: Json): Either[OAuthError, UserProfile] =
     ProviderImpl.required(json, "user_id").orElse(ProviderImpl.required(json, "id")).map { id =>
-      UserProfile(
+      new UserProfile(
         provider = Name,
         id = id,
         name = json.string("name"),

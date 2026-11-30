@@ -36,7 +36,7 @@ object Facebook:
 
   def profile(json: Json): Either[OAuthError, UserProfile] =
     ProviderImpl.required(json, "id").map { id =>
-      UserProfile(
+      new UserProfile(
         provider = Name,
         id = id,
         name = json.string("name"),

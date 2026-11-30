@@ -42,7 +42,7 @@ abstract class JsonCodecSuite(library: String)(using codec: JsonCodec, decoder: 
     "encode and decode a token response with the library's own codecs" in {
       val token = TokenResponse.fromJson(JsonCodec.native.parse(RuntimeSuite.TokenReply.body).toOption.get, Instant.parse("2026-01-01T00:00:00Z")).toOption.get
 
-      roundTrip(token).map(_.copy(raw = Json.Null)) shouldBe Right(token.copy(raw = Json.Null))
+      roundTrip(token).map(_.withRaw(Json.Null)) shouldBe Right(token.withRaw(Json.Null))
     }
   }
 

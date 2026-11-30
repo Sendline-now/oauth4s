@@ -68,7 +68,7 @@ object Apple:
 
   def profile(claims: JwtClaims, user: Option[Json]): Either[OAuthError, UserProfile] =
     claims.subject.toRight(OAuthError.MissingField("sub")).map { id =>
-      UserProfile(
+      new UserProfile(
         provider = Name,
         id = id,
         name = user.flatMap(json => ProviderImpl.joined(json.path("name", "firstName").flatMap(_.asString), json.path("name", "lastName").flatMap(_.asString))),

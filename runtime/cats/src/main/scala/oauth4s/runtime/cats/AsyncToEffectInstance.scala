@@ -1,6 +1,7 @@
 package oauth4s.runtime.cats
 
 import java.time.Instant
+import java.util.concurrent.CompletableFuture
 
 import scala.concurrent.duration.FiniteDuration
 
@@ -22,5 +23,7 @@ trait AsyncToEffectInstance:
     override def blocking[A](a: => A): F[A]                    = F.blocking(a)
     override def suspend[A](fa: => F[A]): F[A]                 = F.defer(fa)
     override def attempt[A](fa: F[A]): F[Either[Throwable, A]] = F.attempt(fa)
+
+    override def fromCompletableFuture[A](future: => CompletableFuture[A]): F[A] = F.fromCompletableFuture(F.delay(future))
 
 object AsyncToEffectInstance extends AsyncToEffectInstance

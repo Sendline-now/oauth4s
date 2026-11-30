@@ -1,6 +1,7 @@
 package oauth4s.runtime.kyo
 
 import java.time.Instant
+import java.util.concurrent.CompletableFuture
 
 import scala.concurrent.duration.FiniteDuration
 
@@ -21,5 +22,7 @@ trait KyoEffectInstance:
 
     override def realTime: KIO[Instant]            = Clock.now.map(_.toJava)
     override def suspend[A](fa: => KIO[A]): KIO[A] = Sync.defer(fa)
+
+    override def fromCompletableFuture[A](future: => CompletableFuture[A]): KIO[A] = Sync.defer(Async.fromCompletableFuture(future))
 
 object KyoEffectInstance extends KyoEffectInstance

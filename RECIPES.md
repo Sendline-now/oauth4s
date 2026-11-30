@@ -142,7 +142,11 @@ object GitHub:
 
     Provider.oauth("github", OAuthClient[IO](config), User) { json =>
       json.long("id").toRight(OAuthError.MissingField("id")).map { id =>
-        UserProfile("github", id.toString, json.string("name"), json.string("login"), json.string("email"), None, json.string("avatar_url"), json)
+        UserProfile("github", id.toString, json)
+          .withName(json.string("name"))
+          .withUsername(json.string("login"))
+          .withEmail(json.string("email"))
+          .withPicture(json.string("avatar_url"))
       }
     }
 ```

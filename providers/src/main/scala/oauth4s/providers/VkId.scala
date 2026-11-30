@@ -41,7 +41,7 @@ object VkId:
     val user = json.field("user").getOrElse(json)
 
     ProviderImpl.required(user, "user_id").map { id =>
-      UserProfile(
+      new UserProfile(
         provider = Name,
         id = id,
         name = ProviderImpl.joined(user.string("first_name"), user.string("last_name")),

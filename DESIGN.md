@@ -88,11 +88,14 @@ trait Effect[F[*]]:
 
   def realTime: F[Instant]       = delay(Instant.now())
   def blocking[A](a: => A): F[A] = delay(a)
+
+  def fromCompletableFuture[A](future: => CompletableFuture[A]): F[A] // waits on `blocking` by default
 ```
 
-Seven abstract methods. `sleep` is there because the device flow polls. `realTime` and `blocking` have defaults that
-every real runtime overrides: a test clock in cats-effect or ZIO moves token expiry with it, and the JDK HTTP client's
-blocking `send` lands on the runtime's blocking pool instead of a compute thread.
+Seven abstract methods. `sleep` is there because the device flow polls. `realTime`, `blocking` and
+`fromCompletableFuture` have defaults that the real runtimes override: a test clock in cats-effect or ZIO moves token
+expiry with it, and the JDK HTTP client's `sendAsync` suspends a cats-effect, ZIO or Kyo fiber instead of holding a
+thread.
 
 There is no separate `Clock[F]` or `SecureRandom[F]`. A clock is one method of the runtime; randomness is
 `java.security.SecureRandom` inside `delay`, and a typeclass for it would be a seam nobody substitutes.
@@ -133,6 +136,11 @@ private constructors, a `default` or a small factory, and `withX` methods. Not c
 defaulted fields breaks binary compatibility whenever a field is added, and MiMa is run on every release. A builder
 method that is added later breaks nothing.
 
+The types a server returns or a flow carries — `TokenResponse`, `ServerMetadata`, `Introspection`,
+`DeviceAuthorization`, `AuthorizationFlow`, `HttpRequest`, `Jwk`, `UserProfile` — have the same shape for the same
+reason: OAuth extensions keep adding fields to them. They are built from their required fields, each `withX` takes the
+field's own type so that it replaces `copy`, and `equals` compares every field as the case class did.
+
 ## Authentication is a sum, not a secret and a flag
 
 ```scala
@@ -151,8 +159,8 @@ function of time, minted for each request, so a long-lived client never holds an
 
 ## The flow state is a value, not a session
 
-`authorize` returns an `AuthorizationFlow(url, state, redirectUri, verifier, nonce)` and `complete(flow, callback)`
-takes it back. The two ends of the flow meet in the application's code, so
+`authorize` returns an `AuthorizationFlow` of the `url`, `state`, `redirectUri`, `verifier` and `nonce`, and
+`complete(flow, callback)` takes it back. The two ends of the flow meet in the application's code, so
 
 - the `state` the callback must carry travels with the flow, and a forged callback is `StateMismatch` before the code
   is sent anywhere;

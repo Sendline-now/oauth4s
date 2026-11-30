@@ -1,6 +1,7 @@
 package oauth4s
 
 import java.time.Instant
+import java.util.concurrent.{CompletableFuture, ExecutionException}
 
 import scala.annotation.implicitNotFound
 import scala.util.{Failure, Success, Try}
@@ -22,6 +23,14 @@ trait Effect[F[*]]:
 
   def realTime: F[Instant]       = delay(Instant.now())
   def blocking[A](a: => A): F[A] = delay(a)
+
+  def fromCompletableFuture[A](future: => CompletableFuture[A]): F[A] =
+    flatMap(delay(future)) { started =>
+      blocking {
+        try started.get()
+        catch case error: ExecutionException if error.getCause != null => throw error.getCause
+      }
+    }
 
   def suspend[A](fa: => F[A]): F[A] = flatMap(delay(()))(_ => fa)
   def unit: F[Unit]                 = pure(())

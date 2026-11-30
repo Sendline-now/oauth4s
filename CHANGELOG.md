@@ -3,6 +3,30 @@
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-01
+
+The first stable release. From here on MiMa holds every module but `oauth4s-kyo` to binary compatibility within the
+major version; [COMPATIBILITY.md](COMPATIBILITY.md#upgrading-from-011-to-100) has the migration from 0.1.1.
+
+### Changed
+
+- `TokenResponse`, `ServerMetadata`, `Introspection`, `DeviceAuthorization`, `AuthorizationFlow`, `HttpRequest`, `Jwk`
+  and `UserProfile` are final classes with a private constructor instead of case classes, like the configuration
+  types. Each is built from its required fields and has a `with…` method per field, so a field a later release adds
+  is not a binary break. They still compare by value.
+- `JdkHttpClient` sends with `sendAsync`; on cats-effect, ZIO and Kyo a request in flight no longer holds a thread.
+- `toString` of `AuthorizationFlow` no longer prints the PKCE verifier and the state.
+- sbt 2.1.2, rapid 2.9.13, sttp client4 4.1.4.
+
+### Added
+
+- `Effect.fromCompletableFuture`, with a default that waits in `blocking`, overridden by the cats-effect, ZIO and Kyo
+  runtimes to suspend the fiber instead.
+
+### Compatibility
+
+- `oauth4s-kyo` stays outside the binary compatibility promise until Kyo 1.0.0 is final.
+
 ## [0.1.1] - 2026-11-21
 
 Binary compatible with 0.1.0. Everything below comes from wiring 0.1.0 into a real backend.
@@ -66,5 +90,6 @@ The first release.
   the recipes, and runs the recipes; examples for cats-effect, ZIO, `Try` and the providers; JMH benchmarks of parsing
   and ID token verification.
 
+[1.0.0]: https://github.com/sendline-now/oauth4s/releases/tag/v1.0.0
 [0.1.1]: https://github.com/sendline-now/oauth4s/releases/tag/v0.1.1
 [0.1.0]: https://github.com/sendline-now/oauth4s/releases/tag/v0.1.0

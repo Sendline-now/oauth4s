@@ -44,7 +44,7 @@ object Microsoft:
 
   def profile(json: Json): Either[OAuthError, UserProfile] =
     ProviderImpl.required(json, "sub").map { id =>
-      UserProfile(
+      new UserProfile(
         provider = Name,
         id = id,
         name = json.string("name"),

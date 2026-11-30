@@ -206,7 +206,7 @@ object JwtSpec:
   def ecJwk(pair: KeyPair, keyId: String): Jwk =
     val point = pair.getPublic.asInstanceOf[ECPublicKey].getW
 
-    Jwk(JwkKey.Ec("P-256", BigInt(point.getAffineX), BigInt(point.getAffineY)), Some(keyId), None, Some("sig"))
+    Jwk(JwkKey.Ec("P-256", BigInt(point.getAffineX), BigInt(point.getAffineY))).withKeyId(Some(keyId)).withUse(Some("sig"))
 
   private def rsaPair(): KeyPair =
     val generator = KeyPairGenerator.getInstance("RSA")

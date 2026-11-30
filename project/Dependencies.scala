@@ -13,11 +13,11 @@ object Dependencies {
 
     val kyo = "1.0.0-RC7"
 
-    val rapid = "2.9.10"
+    val rapid = "2.9.13"
 
     val http4s = "0.23.39"
 
-    val sttp = "4.1.3"
+    val sttp = "4.1.4"
 
     val circe    = "0.14.17"
     val zioJson  = "1.1.3"

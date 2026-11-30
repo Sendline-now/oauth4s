@@ -24,13 +24,53 @@ object HttpHeaders:
     @targetName("concat")
     def ++(other: HttpHeaders): HttpHeaders = headers ++ other
 
-final case class HttpRequest(method: HttpMethod, url: String, headers: HttpHeaders, body: Option[String]):
+final class HttpRequest private (
+    val method: HttpMethod,
+    val url: String,
+    val headers: HttpHeaders,
+    val body: Option[String],
+):
   def header(name: String): Option[String] = headers.get(name)
 
-object HttpRequest:
-  def get(url: String, headers: (String, String)*): HttpRequest = HttpRequest(HttpMethod.Get, url, HttpHeaders.of(headers*), None)
+  def withMethod(value: HttpMethod): HttpRequest = copy(method = value)
 
-  def post(url: String, body: String, headers: (String, String)*): HttpRequest = HttpRequest(HttpMethod.Post, url, HttpHeaders.of(headers*), Some(body))
+  def withUrl(value: String): HttpRequest = copy(url = value)
+
+  def withHeaders(value: HttpHeaders): HttpRequest = copy(headers = value)
+
+  def withHeader(name: String, value: String): HttpRequest = copy(headers = headers.add(name, value))
+
+  def withBody(value: Option[String]): HttpRequest = copy(body = value)
+
+  override def equals(other: Any): Boolean =
+    other match
+      case that: HttpRequest => method == that.method && url == that.url && headers == that.headers && body == that.body
+      case _                 => false
+
+  override def hashCode: Int = Vector[Any](method, url, headers, body).hashCode
+
+  override def toString: String = s"HttpRequest(${method.name} $url)"
+
+  private def copy(
+      method: HttpMethod = method,
+      url: String = url,
+      headers: HttpHeaders = headers,
+      body: Option[String] = body,
+  ): HttpRequest =
+    new HttpRequest(
+      method = method,
+      url = url,
+      headers = headers,
+      body = body,
+    )
+
+object HttpRequest:
+  def apply(method: HttpMethod, url: String): HttpRequest = new HttpRequest(method, url, HttpHeaders.empty, None)
+
+  def get(url: String, headers: (String, String)*): HttpRequest = HttpRequest(HttpMethod.Get, url).withHeaders(HttpHeaders.of(headers*))
+
+  def post(url: String, body: String, headers: (String, String)*): HttpRequest =
+    HttpRequest(HttpMethod.Post, url).withHeaders(HttpHeaders.of(headers*)).withBody(Some(body))
 
 final case class HttpResponse(status: Int, headers: HttpHeaders, body: String):
   def isSuccess: Boolean                   = status >= 200 && status < 300
