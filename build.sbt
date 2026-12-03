@@ -1,7 +1,7 @@
 import Dependencies.Versions
 import com.typesafe.tools.mima.plugin.MimaKeys.mimaPreviousArtifacts
 
-lazy val binaryCompatibleWith = Set("1.0.0")
+lazy val binaryCompatibleWith = Set("1.0.0", "1.0.1")
 
 lazy val requiredJdk = 25
 
