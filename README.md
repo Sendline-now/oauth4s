@@ -77,10 +77,10 @@ Runs on JDK 17 or newer. `oauth4s-rapid` needs 21 and `oauth4s-kyo` needs 25, li
 
 ```scala
 libraryDependencies ++= Seq(
-  "now.sendline" %% "oauth4s-cats"      % "1.0.0", // core + cats-effect
-  "now.sendline" %% "oauth4s-http-jdk"  % "1.0.0", // java.net.http: no HTTP library to add
-  "now.sendline" %% "oauth4s-providers" % "1.0.0", // Google, Microsoft, Apple, …; brings oidc and jwt
-  "now.sendline" %% "oauth4s-testkit"   % "1.0.0" % Test,
+  "now.sendline" %% "oauth4s-cats"      % "1.0.1", // core + cats-effect
+  "now.sendline" %% "oauth4s-http-jdk"  % "1.0.1", // java.net.http: no HTTP library to add
+  "now.sendline" %% "oauth4s-providers" % "1.0.1", // Google, Microsoft, Apple, …; brings oidc and jwt
+  "now.sendline" %% "oauth4s-testkit"   % "1.0.1" % Test,
 )
 ```
 
