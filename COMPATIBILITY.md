@@ -3,6 +3,7 @@
 [← back to the README](README.md)
 
 * [What the artifacts promise](#what-the-artifacts-promise)
+* [Upgrading from 1.0.0 to 1.0.1](#upgrading-from-100-to-101)
 * [Upgrading from 0.1.1 to 1.0.0](#upgrading-from-011-to-100)
 * [What it is built and tested against](#what-it-is-built-and-tested-against)
 * [What it implements](#what-it-implements)
@@ -37,6 +38,11 @@
   move.
 * Everything under an `internal` package is not API, whatever its visibility in the bytecode.
 
+## Upgrading from 1.0.0 to 1.0.1
+
+Binary compatible: MiMa checks `1.0.1` against `1.0.0` and finds nothing. Nothing to change in calling code. The
+release moves `oauth4s-rapid` to rapid `2.10.0` and `oauth4s-jsoniter` to jsoniter-scala `2.45.0`.
+
 ## Upgrading from 0.1.1 to 1.0.0
 
 A major release: MiMa is not asked about `0.1.x`. The source changes are mechanical.
@@ -67,12 +73,12 @@ thread; an `Effect` of your own keeps working through the default `fromCompletab
 | cats-effect | `3.7.1` |
 | ZIO | `2.1.27` |
 | Kyo | `1.0.0-RC7` |
-| rapid | `2.9.13` |
+| rapid | `2.10.0` |
 | http4s | `0.23.39` (`http4s-client` only) |
 | sttp client | `4.1.4` |
 | circe | `0.14.17` |
 | zio-json | `1.1.3` |
-| jsoniter-scala | `2.43.0` (`jsoniter-scala-core` only; the macros are yours to add) |
+| jsoniter-scala | `2.45.0` (`jsoniter-scala-core` only; the macros are yours to add) |
 
 `oauth4s-core`, `oauth4s-jwt`, `oauth4s-oidc`, `oauth4s-providers`, `oauth4s-http-jdk` and `oauth4s-testkit` have no
 dependency outside the JDK and the Scala library. Cryptography is `java.security` and `javax.crypto`; no provider is

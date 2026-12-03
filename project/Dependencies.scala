@@ -13,7 +13,7 @@ object Dependencies {
 
     val kyo = "1.0.0-RC7"
 
-    val rapid = "2.9.13"
+    val rapid = "2.10.0"
 
     val http4s = "0.23.39"
 
@@ -21,7 +21,7 @@ object Dependencies {
 
     val circe    = "0.14.17"
     val zioJson  = "1.1.3"
-    val jsoniter = "2.43.0"
+    val jsoniter = "2.45.0"
 
     val scalatest = "3.2.20"
   }

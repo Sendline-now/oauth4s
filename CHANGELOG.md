@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-03
+
+Binary compatible with 1.0.0: MiMa checks every module against it and finds nothing. Nothing changed in the code.
+
+### Changed
+
+- rapid 2.10.0, jsoniter-scala 2.45.0.
+
 ## [1.0.0] - 2026-12-01
 
 The first stable release. From here on MiMa holds every module but `oauth4s-kyo` to binary compatibility within the
@@ -90,6 +98,7 @@ The first release.
   the recipes, and runs the recipes; examples for cats-effect, ZIO, `Try` and the providers; JMH benchmarks of parsing
   and ID token verification.
 
+[1.0.1]: https://github.com/sendline-now/oauth4s/releases/tag/v1.0.1
 [1.0.0]: https://github.com/sendline-now/oauth4s/releases/tag/v1.0.0
 [0.1.1]: https://github.com/sendline-now/oauth4s/releases/tag/v0.1.1
 [0.1.0]: https://github.com/sendline-now/oauth4s/releases/tag/v0.1.0
