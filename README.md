@@ -18,6 +18,8 @@ use. No hardcoded `cats-effect`, `ZIO` or `Kyo`, no JSON library and no HTTP cli
 [![Scala 3](https://img.shields.io/badge/Scala-3-blue)](https://www.scala-lang.org/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 
+If oauth4s saves you time, a ⭐ on GitHub helps other Scala developers find it.
+
 The checks a specification asks people to remember are what the types do:
 
 - **PKCE is on unless you turn it off.** `authorize` generates the verifier and keeps it in the flow, `complete` sends
@@ -67,6 +69,8 @@ flowchart LR
 * [Testing](#testing)
 * [Modules](#modules)
 * [Known gaps](#known-gaps)
+* [How it compares](#how-it-compares)
+* [Adopters](#adopters)
 * [Contributing](#contributing)
 * [Recipes](RECIPES.md), [Design notes](DESIGN.md), [Roadmap](ROADMAP.md), [Changelog](CHANGELOG.md),
   [Compatibility](COMPATIBILITY.md), [Benchmarks](BENCHMARKS.md)
@@ -859,6 +863,26 @@ What each release promises, and the versions it is built against, are in [COMPAT
 - **No OAuth 1.0a and no OpenID 2.0.** Both are dead. X is OAuth 2.0 with PKCE only.
 - **No JWE, EdDSA, DPoP or pushed authorization requests.** None of the eight providers needs them; see the
   [roadmap](ROADMAP.md).
+
+## How it compares
+
+- **[sttp-oauth2](https://github.com/polyvariant/sttp-oauth2)** is an OAuth 2.0 client on sttp, with the
+  authorization code, password and client credentials grants. `oauth4s` adds OpenID Connect (discovery and ID token
+  verification), PKCE by default, the device flow, revocation and introspection, eight providers, and a choice of
+  `java.net.http`, `http4s` or `sttp` underneath.
+- **[pac4j](https://github.com/pac4j/pac4j)** is a Java security engine for many protocols (SAML, CAS, LDAP and more),
+  with framework bindings such as [play-pac4j](https://github.com/pac4j/play-pac4j). `oauth4s` does OAuth and OpenID
+  Connect only, as a plain Scala 3 library.
+- **[jwt-scala](https://github.com/jwt-scala/jwt-scala)** encodes and decodes JWTs; it does not run OAuth flows.
+  `oauth4s-jwt` covers what OpenID Connect needs.
+- **[Silhouette](https://github.com/mohiva/play-silhouette)** and **[tsec](https://github.com/jmcardon/tsec)** are
+  archived.
+
+## Adopters
+
+- [Sendline](https://sendline.now)
+
+Using oauth4s in production? Open a pull request adding your company to this list.
 
 ## Contributing
 
