@@ -26,6 +26,8 @@ final class ManualTime(start: Instant = ManualTime.Start) extends Effect[Try]:
       advance(duration)
     }
 
+  def background[A](fa: => Try[A])(done: Either[Throwable, A] => Unit): Try[Unit] = Effect.blocking.background(fa)(done)
+
   override def realTime: Try[Instant]            = Try(clock.get)
   override def suspend[A](fa: => Try[A]): Try[A] = Effect.blocking.suspend(fa)
 
@@ -51,9 +53,11 @@ final class RecordingHttp(handler: HttpRequest => HttpResponse) extends HttpClie
 
   def last: HttpRequest = recorded.get.last
 
-  def lastForm: Map[String, String] = last.body.fold(Map.empty)(body => Urls.form(body).toMap)
+  def lastFields: Vector[(String, String)] = last.body.fold(Vector.empty)(body => Urls.form(body).parameters)
 
-  def lastQuery: Map[String, String] = Urls.queryOf(last.url).toMap
+  def lastForm: Map[String, String] = last.body.fold(Map.empty)(body => Urls.form(body).parameters.toMap)
+
+  def lastQuery: Map[String, String] = Urls.queryOf(last.url).parameters.toMap
 
 object RecordingHttp:
   val NotFound: HttpResponse = HttpResponse.json("""{"error":"not_found"}""", 404)

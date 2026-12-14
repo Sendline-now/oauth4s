@@ -44,6 +44,36 @@ final class DiscoverySpec extends AnyWordSpec, Matchers:
       )
     }
 
+    "not look for the second document when the first one answers for another issuer or points at an unsafe endpoint" in {
+      val issuer   = Issuer("https://auth.example.com")
+      val oauthUrl = "https://auth.example.com/.well-known/oauth-authorization-server"
+      val good     = "https://auth.example.com/.well-known/openid-configuration" -> HttpResponse.json(metadata(issuer))
+      val other    = RecordingHttp.routes(oauthUrl -> HttpResponse.json(metadata(Issuer("https://evil.example.com"))), good)
+      val broken   = RecordingHttp.routes(oauthUrl -> HttpResponse.of(200, "<html>Sign in</html>"), good)
+
+      (
+        errorOf(Discovery.discover[Try](issuer)(using summon, other)),
+        other.requests.size,
+        Discovery.discover[Try](issuer)(using summon, broken).map(_.issuer).get,
+      ) shouldBe (OAuthError.IssuerMismatch(issuer, Some("https://evil.example.com")), 1, issuer)
+    }
+
+    "read a missing grant list as the defaults of RFC 8414, and require iss in the callback of a server that announces it" in {
+      val issuer    = Issuer("https://auth.example.com")
+      val bare      = ServerMetadata(issuer)
+      val announced = metadata(issuer).replace("{\"issuer\"", "{\"authorization_response_iss_parameter_supported\":true,\"issuer\"")
+      val http      = RecordingHttp.routes("https://auth.example.com/.well-known/oauth-authorization-server" -> HttpResponse.json(announced))
+      val client    = OAuthClient.discover[Try](issuer, Fixtures.ClientId, ClientAuthentication.Public)(using summon, http).get
+      val flow      = client.authorize(Fixtures.Redirect).get
+
+      (
+        bare.supportsGrant(GrantType.AuthorizationCode),
+        bare.supportsGrant(GrantType.DeviceCode),
+        errorOf(client.complete(flow, AuthorizationCallback.fromParameters(List("code" -> "abc", "state" -> flow.state.value)))),
+        http.requests.size,
+      ) shouldBe (true, false, OAuthError.IssuerMismatch(issuer, None), 1)
+    }
+
     "refuse a document that answers for another issuer, or that points at an endpoint a secret must not go to" in {
       val issuer   = Issuer("https://auth.example.com")
       val other    = RecordingHttp.routes("https://auth.example.com/.well-known/openid-configuration" -> HttpResponse.json(metadata(Issuer("https://evil.example.com"))))
@@ -51,7 +81,7 @@ final class DiscoverySpec extends AnyWordSpec, Matchers:
       val plain    = RecordingHttp.routes("https://auth.example.com/.well-known/openid-configuration" -> HttpResponse.json(insecure))
 
       (errorOf(Discovery.openid[Try](issuer)(using summon, other)), errorOf(Discovery.openid[Try](issuer)(using summon, plain))) shouldBe (
-        OAuthError.IssuerMismatch(issuer, "https://evil.example.com"),
+        OAuthError.IssuerMismatch(issuer, Some("https://evil.example.com")),
         OAuthError.InvalidUrl("http://auth.example.com/token", "it must use https, or http on a loopback address"),
       )
     }

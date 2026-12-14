@@ -1,23 +1,23 @@
 package oauth4s.it.docs.recipes.signin
 
-import cats.effect.{IO, Ref}
+import cats.effect.IO
 
 import oauth4s.providers.{Login, Provider}
-import oauth4s.{AuthorizationCallback, AuthorizationFlow, RedirectUri, State}
+import oauth4s.{AuthorizationCallback, FlowSeal, RedirectUri}
 
-final class SignIn(provider: Provider[IO], redirect: RedirectUri, pending: Ref[IO, Map[State, AuthorizationFlow]]):
+import oauth4s.runtime.cats.CatsInstances.given
 
-  def begin: IO[String] =
-    provider.authorize(redirect).flatMap(flow => pending.update(_ + (flow.state -> flow)).as(flow.url))
+final class SignIn(provider: Provider[IO], redirect: RedirectUri, seal: FlowSeal):
 
-  def finish(callback: AuthorizationCallback): IO[Login] =
-    val waiting = callback.state.fold(IO.none[AuthorizationFlow])(state => pending.modify(flows => (flows - state, flows.get(state))))
+  def begin(returnTo: String): IO[(String, String)] = // the address for the browser, and the value of its cookie
+    for
+      flow   <- provider.authorize(redirect)
+      cookie <- seal.seal[IO](flow.withAttribute("returnTo", returnTo))
+    yield (flow.url, cookie)
 
-    waiting.flatMap {
-      case Some(flow) => provider.login(flow, callback)
-      case None       => IO.raiseError(IllegalStateException("no sign-in is waiting for this callback"))
-    }
-
-object SignIn:
-  def of(provider: Provider[IO], redirect: RedirectUri): IO[SignIn] =
-    Ref.of[IO, Map[State, AuthorizationFlow]](Map.empty).map(SignIn(provider, redirect, _))
+  def finish(cookie: Option[String], callback: AuthorizationCallback): IO[(Login, String)] =
+    for
+      sealedFlow <- IO.fromOption(cookie)(IllegalStateException("no sign-in was started in this browser"))
+      flow       <- seal.open[IO](sealedFlow)
+      login      <- provider.login(flow, callback)
+    yield (login, flow.attribute("returnTo").getOrElse("/"))

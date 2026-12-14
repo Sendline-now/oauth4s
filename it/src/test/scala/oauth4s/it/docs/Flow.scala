@@ -35,12 +35,12 @@ def callback(flow: AuthorizationFlow, requestUrl: String): IO[TokenResponse] =
 
 val tuned: OAuthClientConfig =
   config
-    .withIssuer(Issuer("https://auth.example.com"))                    // compared with the `iss` of the callback, RFC 9207
-    .withScope(Scope.of("read"))                                       // what a flow asks for when it names no scope
-    .withScopeSeparator(",")                                           // for the providers that do not use a space
-    .withAuthorizationParameter("audience", "https://api.example.com") // on every authorization request
-    .withTokenParameter("audience", "https://api.example.com")         // on every token request
-    .forwardingCallbackParameter("device_id")                          // from the callback into the code exchange
+    .withRequiredIssuer(Issuer("https://auth.example.com"))                   // the callback must carry it as `iss`, RFC 9207
+    .withScope(Scope.of("read"))                                              // what a flow asks for when it names no scope
+    .withScopeSeparator(",")                                                  // for the providers that do not use a space
+    .withAuthorizationParameter("audience", "https://api.example.com")        // on every authorization request
+    .withTokenParameter("resource", "https://a.example", "https://b.example") // on every token request, one value or several
+    .forwardingCallbackParameter("device_id")                                 // from the callback into the code exchange
     .withUserAgent("billing/1.4")
 
 val minted: Instant => ClientSecret = now => ClientSecret(s"signed-at-${now.getEpochSecond}")
@@ -66,4 +66,19 @@ def posted(flow: AuthorizationFlow, requestBody: String): IO[TokenResponse] =
   client.complete(flow, AuthorizationCallback.fromForm(requestBody)) // response_mode=form_post
 
 def denied(requestUrl: String): Option[OAuthError] =
-  AuthorizationCallback.fromUrl(requestUrl).error // Some(Rejected(AccessDenied, …)) when the user said no
+  AuthorizationCallback.fromUrl(requestUrl).error // Some(Rejected(AccessDenied, …)) when the user said no; not checked yet
+
+// FlowSeal.generateKey makes the key; keep it with your other secrets
+val seal: FlowSeal = FlowSeal(sys.env("OAUTH_FLOW_KEY"))
+
+def started(returnTo: String): IO[(String, String)] = // where to send the browser, and the cookie to give it
+  for
+    flow   <- client.authorize(redirect)
+    cookie <- seal.seal[IO](flow.withAttribute("returnTo", returnTo))
+  yield (flow.url, cookie)
+
+def returned(cookie: String, requestUrl: String): IO[(TokenResponse, Option[String])] =
+  for
+    flow   <- seal.open[IO](cookie) // fails on a cookie that was changed, or is older than ten minutes
+    tokens <- client.complete(flow, AuthorizationCallback.fromUrl(requestUrl))
+  yield (tokens, flow.attribute("returnTo"))

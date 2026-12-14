@@ -18,11 +18,11 @@ final class ValuesSpec extends AnyWordSpec, Matchers:
       )
     }
 
-    "be read from what servers actually send: spaces, commas, or both" in {
-      (Scope.parse("read write").values, Scope.parse("read,activity:read_all").values, Scope.parse(" a,  b ").values, Scope.parse("").isEmpty) shouldBe (
+    "be split at spaces only, since a comma may be part of a name, unless the provider is known to separate with commas" in {
+      (Scope.parse(" read  write ").values, Scope.parse("a,b").values, Scope.parse("read,activity:read_all, b", ",").values, Scope.parse("").isEmpty) shouldBe (
         Vector("read", "write"),
-        Vector("read", "activity:read_all"),
-        Vector("a", "b"),
+        Vector("a,b"),
+        Vector("read", "activity:read_all", "b"),
         true,
       )
     }
@@ -57,6 +57,7 @@ final class ValuesSpec extends AnyWordSpec, Matchers:
         Endpoint.parse("/token"),
         Endpoint.parse("https://auth.example.com/token#frag"),
         Endpoint.parse("https://auth example.com"),
+        Endpoint.parse("https://user:secret@auth.example.com/token").left.map(_.message),
       ) shouldBe (
         Right("https://auth.example.com/token"),
         Right("http://127.0.0.1:8080/token"),
@@ -65,6 +66,7 @@ final class ValuesSpec extends AnyWordSpec, Matchers:
         Left(OAuthError.InvalidUrl("/token", "it must be an absolute URL")),
         Left(OAuthError.InvalidUrl("https://auth.example.com/token#frag", "it must not have a fragment")),
         Left(OAuthError.InvalidUrl("https://auth example.com", "it is not a valid URL")),
+        Left("'https://auth.example.com/token' cannot be used: it must not carry credentials"),
       )
     }
 
@@ -75,6 +77,26 @@ final class ValuesSpec extends AnyWordSpec, Matchers:
       ) shouldBe (
         "'http://auth.example.com/token' cannot be used: it must use https, or http on a loopback address",
         "requirement failed: a client id must not be empty",
+      )
+    }
+  }
+
+  "an issuer and a redirect URI" should {
+    "be checked as the specifications ask: no query for an issuer, no fragment and a scheme for a redirect URI" in {
+      (
+        Issuer.parse("https://auth.example.com/tenant-1").map(_.value),
+        Issuer.parse("https://auth.example.com?tenant=1").left.map(_.message),
+        Issuer.parse("http://auth.example.com").isLeft,
+        RedirectUri.parse("com.example.app:/callback").map(_.value),
+        RedirectUri.parse("/callback").isLeft,
+        RedirectUri.parse("https://app.example.com/cb#x").isLeft,
+      ) shouldBe (
+        Right("https://auth.example.com/tenant-1"),
+        Left("'https://auth.example.com' cannot be used: an issuer must not have a query"),
+        true,
+        Right("com.example.app:/callback"),
+        true,
+        true,
       )
     }
   }
@@ -96,9 +118,10 @@ final class ValuesSpec extends AnyWordSpec, Matchers:
       AuthorizationFlow("https://auth.example.com/authorize?state=s1", State("s1"), RedirectUri("https://app.example.com/cb"))
         .withVerifier(verifier)
         .withNonce(Some(Nonce("n1")))
+        .withAttribute("returnTo", "/settings")
 
     "come back the same from the strings it is stored as, with or without a verifier and a nonce" in {
-      val bare = flow.withVerifier(None).withNonce(None)
+      val bare = AuthorizationFlow(flow.url, flow.state, flow.redirectUri)
 
       (AuthorizationFlow.fromFields(flow.toFields), AuthorizationFlow.fromFields(bare.toFields), bare.toFields.keySet) shouldBe (
         Right(flow),
@@ -118,9 +141,31 @@ final class ValuesSpec extends AnyWordSpec, Matchers:
         Left(OAuthError.InvalidCodeVerifier("it must be between 43 and 128 characters long")),
       )
     }
+
+    "give its attributes back by name" in {
+      (flow.attribute("returnTo"), flow.attribute("other"), flow.toFields.get("attribute.returnTo")) shouldBe (Some("/settings"), None, Some("/settings"))
+    }
   }
 
   "a callback" should {
+    "be refused as a whole when a parameter that decides the flow is doubled, unreadable or contradicts another" in {
+      val reasons = List("code=a&state=s1&state=s2", "code=a&code=b&state=s1", "code=a&state=%zz", "code=a&error=access_denied&state=s1", "code=a&iss=%C3%28%&state=s1")
+        .map(query =>
+          AuthorizationCallback.fromUrl(s"https://app.example.com/cb?$query").validated.left.map(_.message.stripPrefix("the callback is malformed: ")).swap.toOption
+        )
+
+      (reasons, AuthorizationCallback.fromUrl("https://app.example.com/cb?code=a&state=s1&utm=1&utm=2&x=%zz").validated.isRight) shouldBe (
+        List(
+          Some("'state' appears more than once"),
+          Some("'code' appears more than once"),
+          Some("'state' is not valid percent-encoding"),
+          Some("it carries both a code and an error"),
+          Some("'iss' is not valid percent-encoding"),
+        ),
+        true,
+      )
+    }
+
     "be read from a redirected URL, ignoring the fragment, or from a form_post body" in {
       val fromUrl  = AuthorizationCallback.fromUrl("https://app.example.com/cb?code=a%20b&state=s1&iss=https%3A%2F%2Fauth.example.com#_")
       val fromForm = AuthorizationCallback.fromForm("code=c1&state=s2&user=%7B%22email%22%3A%22a%40b.c%22%7D")

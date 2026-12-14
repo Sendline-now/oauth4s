@@ -29,6 +29,9 @@ sbt 2 takes several tasks as one quoted string separated by `;`. It also caches 
 log, so a repeated `test` with unchanged inputs runs nothing; `testOnly *` is what CI uses, and changing the filter
 forces a real run.
 
+`OAUTH4S_TEST_JAVA_HOME` names the JVM the tests run on, when it is not the one that builds: CI points it at 17 for
+every module but `oauth4s-rapid`, which needs 21, and `oauth4s-kyo`, which needs 25.
+
 To run one module's tests:
 
 ```bash

@@ -1,8 +1,12 @@
 package oauth4s.jwt
 
+import java.security.Key
+import java.util.concurrent.ConcurrentHashMap
+
 import oauth4s.internal.Base64Url
 import oauth4s.json.{Json, JsonCodec}
 import oauth4s.jwt.JwsAlgorithm.Family
+import oauth4s.jwt.internal.Signatures
 
 enum JwkKey:
   case Rsa(modulus: BigInt, exponent: BigInt)
@@ -22,38 +26,12 @@ final class Jwk private (
     val keyId: Option[String],
     val algorithm: Option[String],
     val use: Option[String],
+    val operations: Vector[String],
+    val issuer: Option[String],
 ):
-  def isSigningKey: Boolean = use.forall(_ == "sig")
+  private val compiledKeys = ConcurrentHashMap[JwsAlgorithm, Either[JwtError, Key]]()
 
-  def withKey(value: JwkKey): Jwk = copy(key = value)
-
-  def withKeyId(value: Option[String]): Jwk = copy(keyId = value)
-
-  def withAlgorithm(value: Option[String]): Jwk = copy(algorithm = value)
-
-  def withUse(value: Option[String]): Jwk = copy(use = value)
-
-  override def equals(other: Any): Boolean =
-    other match
-      case that: Jwk => key == that.key && keyId == that.keyId && algorithm == that.algorithm && use == that.use
-      case _         => false
-
-  override def hashCode: Int = Vector[Any](key, keyId, algorithm, use).hashCode
-
-  override def toString: String = s"Jwk($key, keyId = $keyId, algorithm = $algorithm, use = $use)"
-
-  private def copy(
-      key: JwkKey = key,
-      keyId: Option[String] = keyId,
-      algorithm: Option[String] = algorithm,
-      use: Option[String] = use,
-  ): Jwk =
-    new Jwk(
-      key = key,
-      keyId = keyId,
-      algorithm = algorithm,
-      use = use,
-    )
+  def isSigningKey: Boolean = use.forall(_ == "sig") && (operations.isEmpty || operations.contains("verify"))
 
   def supports(expected: JwsAlgorithm): Boolean =
     val fits = key match
@@ -63,18 +41,77 @@ final class Jwk private (
       case JwkKey.Unsupported(_) => false
 
     fits && algorithm.forall(_ == expected.name)
+  end supports
+
+  def withKey(value: JwkKey): Jwk = copy(key = value)
+
+  def withKeyId(value: Option[String]): Jwk = copy(keyId = value)
+
+  def withAlgorithm(value: Option[String]): Jwk = copy(algorithm = value)
+
+  def withUse(value: Option[String]): Jwk = copy(use = value)
+
+  def withOperations(value: Vector[String]): Jwk = copy(operations = value)
+
+  def withIssuer(value: Option[String]): Jwk = copy(issuer = value)
+
+  private[jwt] def compiled(algorithm: JwsAlgorithm): Either[JwtError, Key] =
+    compiledKeys.computeIfAbsent(algorithm, Signatures.compile(_, key))
+
+  private[jwt] def serves(claims: JwtClaims): Boolean =
+    issuer.forall { pattern =>
+      val expected = claims.string("tid").fold(pattern)(pattern.replace(Jwk.TenantPlaceholder, _))
+
+      claims.issuer.contains(expected)
+    }
+
+  override def equals(other: Any): Boolean =
+    other match
+      case that: Jwk => fields == that.fields
+      case _         => false
+
+  override def hashCode: Int = fields.hashCode
+
+  override def toString: String = s"Jwk($key, keyId = $keyId, algorithm = $algorithm, use = $use)"
+
+  private def fields: Vector[Any] = Vector[Any](key, keyId, algorithm, use, operations, issuer)
+
+  private def copy(
+      key: JwkKey = key,
+      keyId: Option[String] = keyId,
+      algorithm: Option[String] = algorithm,
+      use: Option[String] = use,
+      operations: Vector[String] = operations,
+      issuer: Option[String] = issuer,
+  ): Jwk =
+    new Jwk(
+      key = key,
+      keyId = keyId,
+      algorithm = algorithm,
+      use = use,
+      operations = operations,
+      issuer = issuer,
+    )
 
 object Jwk:
+  private val TenantPlaceholder = "{tenantid}"
 
-  def apply(key: JwkKey): Jwk = new Jwk(key, None, None, None)
+  def apply(key: JwkKey): Jwk = new Jwk(key, None, None, None, Vector.empty, None)
+
+  def symmetric(secret: Array[Byte], keyId: Option[String] = None): Jwk = apply(JwkKey.Symmetric(secret.toVector)).withKeyId(keyId).withUse(Some("sig"))
 
   def fromJson(json: Json): Either[JwtError, Jwk] =
     for
       keyType <- json.string("kty").toRight(JwtError.InvalidKey("it has no 'kty'"))
       key     <- material(json, keyType)
-    yield new Jwk(key, json.string("kid"), json.string("alg"), json.string("use"))
-
-  def symmetric(secret: Array[Byte], keyId: Option[String] = None): Jwk = new Jwk(JwkKey.Symmetric(secret.toVector), keyId, None, Some("sig"))
+    yield new Jwk(
+      key = key,
+      keyId = json.string("kid"),
+      algorithm = json.string("alg"),
+      use = json.string("use"),
+      operations = json.strings("key_ops"),
+      issuer = json.string("issuer").filter(_.startsWith("https://")),
+    )
 
   private def material(json: Json, keyType: String): Either[JwtError, JwkKey] =
     keyType match
@@ -98,12 +135,13 @@ object Jwk:
     json.string(name).flatMap(Base64Url.decode).toRight(JwtError.InvalidKey(s"'$name' is missing or is not base64url"))
 
 final case class Jwks(keys: Vector[Jwk]):
+  private lazy val usable = keys.filter(_.isSigningKey)
+  private lazy val byId   = usable.groupBy(_.keyId)
+
   def find(keyId: String): Option[Jwk] = keys.find(_.keyId.contains(keyId))
 
   def candidates(keyId: Option[String], algorithm: JwsAlgorithm): Vector[Jwk] =
-    val usable = keys.filter(key => key.isSigningKey && key.supports(algorithm))
-
-    keyId.fold(usable)(id => usable.filter(_.keyId.contains(id)))
+    keyId.fold(usable)(_ => byId.getOrElse(keyId, Vector.empty)).filter(_.supports(algorithm))
 
 object Jwks:
   val empty: Jwks = Jwks(Vector.empty)

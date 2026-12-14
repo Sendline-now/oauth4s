@@ -6,9 +6,6 @@ import oauth4s.http.HttpClient
 import oauth4s.jwt.{JwksSource, Jwt}
 import oauth4s.oidc.internal.OidcClientImpl
 
-final case class OidcTokens(response: TokenResponse, idToken: Jwt):
-  def user: UserInfo = UserInfo(idToken.claims.raw)
-
 trait OidcClient[F[*]]:
   def config: OidcConfig
   def oauth: OAuthClient[F]
@@ -18,9 +15,13 @@ trait OidcClient[F[*]]:
 
   def complete(flow: AuthorizationFlow, callback: AuthorizationCallback): F[OidcTokens]
 
-  def verify(idToken: IdToken, nonce: Option[Nonce] = None): F[Jwt]
+  def verify(idToken: IdToken, nonce: Nonce): F[Jwt]
 
-  def userInfo(token: AccessToken): F[UserInfo]
+  def verifyWithoutNonce(idToken: IdToken): F[Jwt]
+
+  def userInfo(tokens: OidcTokens): F[UserInfo]
+
+  def userInfo(tokens: TokenResponse, subject: String): F[UserInfo]
 
   def logoutUrl(idToken: Option[IdToken] = None, redirectUri: Option[RedirectUri] = None, state: Option[State] = None): Either[OAuthError, String]
 

@@ -152,7 +152,7 @@ private[oauth4s] object NativeJsonCodec extends JsonCodec:
       then Json.Num(BigDecimal(raw))
       else
         index = start
-        fail(s"'${raw.take(MaxNumber)}' is not a number")
+        fail("expected a number")
 
     private def literal(word: String, json: Json): Json =
       if !input.startsWith(word, index) then fail(s"expected '$word'")

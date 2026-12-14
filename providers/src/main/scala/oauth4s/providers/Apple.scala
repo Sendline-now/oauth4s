@@ -7,10 +7,11 @@ import scala.concurrent.duration.{FiniteDuration, MINUTES}
 
 import oauth4s.*
 import oauth4s.http.HttpClient
+import oauth4s.internal.Fields
 import oauth4s.json.{Json, JsonCodec}
 import oauth4s.oidc.{OidcClient, OidcConfig}
+import oauth4s.jwt.{JwsAlgorithm, JwtSigner}
 import oauth4s.providers.internal.ProviderImpl
-import oauth4s.jwt.{JwsAlgorithm, JwtClaims, JwtSigner}
 
 object Apple:
   val Name: String        = "apple"
@@ -52,30 +53,20 @@ object Apple:
     from(config(clientId, teamId, keyId, key))
 
   def from[F[*]](config: OidcConfig)(using F: Effect[F], http: HttpClient[F], codec: JsonCodec): Provider[F] =
-    val client = OidcClient[F](config)
-
-    ProviderImpl.oidc(Name, client, pkce = false) { (tokens, callback) =>
-      tokens.idToken match
-        case None        => F.raiseError(OAuthError.MissingField("id_token").toThrowable)
-        case Some(token) =>
-          F.flatMap(client.verify(token)) { jwt =>
-            val user = callback.parameter("user").flatMap(text => codec.parse(text).toOption)
-
-            Effect.fromEither(profile(jwt.claims, user).left.map(_.toThrowable))
-          }
+    ProviderImpl.oidc(Name, OidcClient[F](config), pkce = false) { (info, callback) =>
+      profile(info.raw, callback.parameter("user").flatMap(codec.parse(_).toOption))
     }
-  end from
 
-  def profile(claims: JwtClaims, user: Option[Json]): Either[OAuthError, UserProfile] =
-    claims.subject.toRight(OAuthError.MissingField("sub")).map { id =>
+  def profile(claims: Json, user: Option[Json]): Either[OAuthError, UserProfile] =
+    ProviderImpl.required(claims, "sub").map { id =>
       new UserProfile(
         provider = Name,
         id = id,
         name = user.flatMap(json => ProviderImpl.joined(json.path("name", "firstName").flatMap(_.asString), json.path("name", "lastName").flatMap(_.asString))),
         username = None,
-        email = claims.string("email").orElse(user.flatMap(_.string("email"))),
-        emailVerified = claims.flag("email_verified"),
+        email = claims.string("email"),
+        emailVerified = Fields.flag(claims, "email_verified"),
         picture = None,
-        raw = claims.raw,
+        raw = claims,
       )
     }

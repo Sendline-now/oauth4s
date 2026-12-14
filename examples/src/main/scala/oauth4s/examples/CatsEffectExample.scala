@@ -23,7 +23,7 @@ object CatsEffectExample extends IOApp.Simple:
         flow   <- client.authorize(redirect, AuthorizationOptions.scoped("email"))
         landed <- IO.blocking(server.approve(flow.url))
         tokens <- client.complete(flow, AuthorizationCallback.fromUrl(landed))
-        info   <- client.userInfo(tokens.response.accessToken)
-        _      <- IO.println(s"cats-effect: ${tokens.user.subject.getOrElse("nobody")} signed in as ${info.email.getOrElse("unknown")}")
+        info   <- client.userInfo(tokens)
+        _      <- IO.println(s"cats-effect: ${tokens.subject} signed in as ${info.email.getOrElse("unknown")}")
       yield ()
     }

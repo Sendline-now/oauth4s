@@ -10,51 +10,53 @@ import oauth4s.jwt.internal.Signatures
 object JwtVerifier:
 
   def verify(token: String, keys: Jwks, validation: JwtValidation, now: Instant)(using JsonCodec): Either[JwtError, Jwt] =
-    for
-      jwt       <- Jwt.parse(token)
-      algorithm <- JwsAlgorithm.parse(jwt.header.algorithm).toRight(JwtError.UnsupportedAlgorithm(jwt.header.algorithm))
-      _         <- Either.cond(validation.algorithms.contains(algorithm), (), JwtError.AlgorithmNotAllowed(algorithm))
-      _         <- Either.cond(jwt.header.critical.isEmpty, (), JwtError.UnsupportedCritical(jwt.header.critical))
-      _         <- signed(jwt, algorithm, keys)
-      _         <- claimed(jwt.claims, validation, now)
-    yield jwt
+    acceptable(token, validation).flatMap((jwt, algorithm) => verified(jwt, algorithm, keys, validation, now))
 
   def verify[F[*]](token: String, keys: JwksSource[F], validation: JwtValidation)(using F: Effect[F], codec: JsonCodec): F[Jwt] =
-    def attempt(source: F[Jwks]): F[Either[JwtError, Jwt]] =
-      F.flatMap(source)(current => F.map(F.realTime)(now => verify(token, current, validation, now)))
+    F.flatMap(F.suspend(lift(acceptable(token, validation)))) { (jwt, algorithm) =>
+      def attempt(source: F[Jwks]): F[Either[JwtError, Jwt]] =
+        F.flatMap(source)(current => F.map(F.realTime)(now => verified(jwt, algorithm, current, validation, now)))
 
-    F.flatMap(attempt(keys.keys)) {
-      case Left(JwtError.UnknownKey(_)) => F.flatMap(attempt(keys.refreshed))(lift)
-      case other                        => lift(other)
+      F.flatMap(attempt(keys.keys)) {
+        case Left(JwtError.UnknownKey(_)) => F.flatMap(attempt(keys.refreshed))(lift)
+        case other                        => lift(other)
+      }
     }
   end verify
 
-  private def lift[F[*]](result: Either[JwtError, Jwt])(using F: Effect[F]): F[Jwt] =
+  private def lift[F[*], A](result: Either[JwtError, A])(using F: Effect[F]): F[A] =
     result.fold(error => F.raiseError(error.toThrowable), F.pure)
 
-  private def signed(jwt: Jwt, algorithm: JwsAlgorithm, keys: Jwks): Either[JwtError, Unit] =
-    val input     = jwt.signingInput.getBytes(StandardCharsets.US_ASCII)
-    val provided  = jwt.signature.toArray
-    val candidate = keys.candidates(jwt.header.keyId, algorithm)
-
-    if candidate.isEmpty
-    then Left(JwtError.UnknownKey(jwt.header.keyId))
-    else if candidate.exists(key => Signatures.verify(algorithm, key.key, input, provided).contains(true))
-    then Right(())
-    else Left(JwtError.InvalidSignature)
-  end signed
-
-  private def claimed(claims: JwtClaims, validation: JwtValidation, now: Instant): Either[JwtError, Unit] =
-    val leeway = validation.leeway.toMillis
-
+  private def acceptable(token: String, validation: JwtValidation)(using JsonCodec): Either[JwtError, (UnverifiedJwt, JwsAlgorithm)] =
     for
-      _ <- claims.expiresAt match
-             case None if validation.requiresExpiry                        => Left(JwtError.MissingClaim("exp"))
-             case Some(expiry) if !now.isBefore(expiry.plusMillis(leeway)) => Left(JwtError.Expired(expiry))
-             case _                                                        => Right(())
-      _ <- claims.notBefore.filter(from => now.isBefore(from.minusMillis(leeway))).map(JwtError.NotYetValid(_)).toLeft(())
-      _ <- Either.cond(validation.issuers.isEmpty || claims.issuer.exists(validation.issuers), (), JwtError.IssuerMismatch(validation.issuers, claims.issuer))
-      _ <- validation.audience.filterNot(claims.audience.contains).map(JwtError.AudienceMismatch(_, claims.audience)).toLeft(())
-      _ <- validation.checks.foldLeft[Either[JwtError, Unit]](Right(()))((result, check) => result.flatMap(_ => check(claims)))
-    yield ()
-  end claimed
+      jwt       <- UnverifiedJwt.parse(token)
+      algorithm <- JwsAlgorithm.parse(jwt.header.algorithm).toRight(JwtError.UnsupportedAlgorithm(jwt.header.algorithm))
+      _         <- Either.cond(validation.algorithms.contains(algorithm), (), JwtError.AlgorithmNotAllowed(algorithm))
+      _         <- jwt.header.raw.field("crit").map(_ => JwtError.UnsupportedCritical(jwt.header.raw.strings("crit"))).toLeft(())
+      _         <- validation.typed(jwt.header)
+    yield (jwt, algorithm)
+
+  private def verified(jwt: UnverifiedJwt, algorithm: JwsAlgorithm, keys: Jwks, validation: JwtValidation, now: Instant): Either[JwtError, Jwt] =
+    for
+      _ <- signed(jwt, algorithm, keys)
+      _ <- validation.accepts(jwt.claims, now)
+    yield new Jwt(jwt.header, jwt.claims)
+
+  private def signed(jwt: UnverifiedJwt, algorithm: JwsAlgorithm, keys: Jwks): Either[JwtError, Unit] =
+    val known      = keys.candidates(jwt.header.keyId, algorithm)
+    val candidates = known.filter(_.serves(jwt.claims))
+
+    if known.isEmpty
+    then Left(JwtError.UnknownKey(jwt.header.keyId))
+    else if candidates.isEmpty
+    then Left(JwtError.InvalidKey("it signs for another issuer"))
+    else
+      val input   = jwt.signingInput.getBytes(StandardCharsets.US_ASCII)
+      val results = candidates.map(key => key.compiled(algorithm).map(Signatures.verify(algorithm, _, input, jwt.signature)))
+
+      if results.contains(Right(true))
+      then Right(())
+      else if results.forall(_.isLeft)
+      then results.head.map(_ => ())
+      else Left(JwtError.InvalidSignature)
+  end signed

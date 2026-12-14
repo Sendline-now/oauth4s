@@ -1,6 +1,6 @@
 package oauth4s
 
-import oauth4s.internal.Urls
+import oauth4s.internal.{Parameters, Printable, Urls}
 
 final class AuthorizationOptions private (
     val scope: Scope,
@@ -16,7 +16,8 @@ final class AuthorizationOptions private (
 
   def withNonce: AuthorizationOptions = copy(nonce = true)
 
-  def withParameter(name: String, value: String): AuthorizationOptions = copy(parameters = parameters :+ (name -> value))
+  def withParameter(name: String, values: String*): AuthorizationOptions =
+    copy(parameters = Parameters.set(parameters, name, values, Parameters.Authorization))
 
   def withPrompt(value: String): AuthorizationOptions = withParameter("prompt", value)
 
@@ -52,7 +53,10 @@ final class AuthorizationFlow private (
     val redirectUri: RedirectUri,
     val verifier: Option[CodeVerifier],
     val nonce: Option[Nonce],
+    val attributes: Map[String, String],
 ):
+  def attribute(name: String): Option[String] = attributes.get(name)
+
   def withUrl(value: String): AuthorizationFlow = copy(url = value)
 
   def withState(value: State): AuthorizationFlow = copy(state = value)
@@ -63,12 +67,17 @@ final class AuthorizationFlow private (
 
   def withNonce(value: Option[Nonce]): AuthorizationFlow = copy(nonce = value)
 
+  def withAttribute(name: String, value: String): AuthorizationFlow = copy(attributes = attributes.updated(name, value))
+
   def toFields: Map[String, String] =
     Map(
       AuthorizationFlow.UrlField         -> url,
       AuthorizationFlow.StateField       -> state.value,
       AuthorizationFlow.RedirectUriField -> redirectUri.value,
-    ) ++ verifier.map(AuthorizationFlow.VerifierField -> _.value) ++ nonce.map(AuthorizationFlow.NonceField -> _.value)
+    ) ++
+      verifier.map(AuthorizationFlow.VerifierField -> _.value) ++
+      nonce.map(AuthorizationFlow.NonceField -> _.value) ++
+      attributes.map((name, value) => s"${AuthorizationFlow.AttributePrefix}$name" -> value)
 
   override def equals(other: Any): Boolean =
     other match
@@ -77,9 +86,10 @@ final class AuthorizationFlow private (
 
   override def hashCode: Int = fields.hashCode
 
-  override def toString: String = s"AuthorizationFlow(url = $url, redirectUri = ${redirectUri.value}, pkce = ${verifier.isDefined}, nonce = ${nonce.isDefined})"
+  override def toString: String =
+    s"AuthorizationFlow(url = ${Printable.url(url)}, redirectUri = ${Printable.url(redirectUri.value)}, pkce = ${verifier.isDefined}, nonce = ${nonce.isDefined})"
 
-  private def fields: Vector[Any] = Vector[Any](url, state, redirectUri, verifier, nonce)
+  private def fields: Vector[Any] = Vector[Any](url, state, redirectUri, verifier, nonce, attributes)
 
   private def copy(
       url: String = url,
@@ -87,6 +97,7 @@ final class AuthorizationFlow private (
       redirectUri: RedirectUri = redirectUri,
       verifier: Option[CodeVerifier] = verifier,
       nonce: Option[Nonce] = nonce,
+      attributes: Map[String, String] = attributes,
   ): AuthorizationFlow =
     new AuthorizationFlow(
       url = url,
@@ -94,6 +105,7 @@ final class AuthorizationFlow private (
       redirectUri = redirectUri,
       verifier = verifier,
       nonce = nonce,
+      attributes = attributes,
     )
 
 object AuthorizationFlow:
@@ -102,6 +114,7 @@ object AuthorizationFlow:
   private val RedirectUriField = "redirect_uri"
   private val VerifierField    = "code_verifier"
   private val NonceField       = "nonce"
+  private val AttributePrefix  = "attribute."
 
   def apply(url: String, state: State, redirectUri: RedirectUri): AuthorizationFlow =
     new AuthorizationFlow(
@@ -110,35 +123,69 @@ object AuthorizationFlow:
       redirectUri = redirectUri,
       verifier = None,
       nonce = None,
+      attributes = Map.empty,
     )
 
   def fromFields(fields: Map[String, String]): Either[OAuthError, AuthorizationFlow] =
-    def required(name: String): Either[OAuthError, String] = fields.get(name).filter(_.nonEmpty).toRight(OAuthError.MissingField(name))
     def optional(name: String): Option[String]             = fields.get(name).filter(_.nonEmpty)
+    def required(name: String): Either[OAuthError, String] = optional(name).toRight(OAuthError.MissingField(name))
 
     for
       url         <- required(UrlField)
       state       <- required(StateField)
-      redirectUri <- required(RedirectUriField)
+      redirectUri <- required(RedirectUriField).flatMap(RedirectUri.parse)
       verifier    <- optional(VerifierField).map(CodeVerifier.parse(_).map(Some(_))).getOrElse(Right(None))
-    yield new AuthorizationFlow(url, State(state), RedirectUri(redirectUri), verifier, optional(NonceField).map(Nonce(_)))
+    yield new AuthorizationFlow(
+      url = url,
+      state = State(state),
+      redirectUri = redirectUri,
+      verifier = verifier,
+      nonce = optional(NonceField).map(Nonce(_)),
+      attributes = fields.collect { case (name, value) if name.startsWith(AttributePrefix) => name.stripPrefix(AttributePrefix) -> value },
+    )
   end fromFields
 
-opaque type AuthorizationCallback = Vector[(String, String)]
+final class AuthorizationCallback private (val parameters: Vector[(String, String)], undecodable: Vector[String]):
+  def parameter(name: String): Option[String] = parameters.collectFirst { case (key, value) if key == name => value }
+
+  def code: Option[AuthorizationCode] = parameter("code").filter(_.nonEmpty).map(AuthorizationCode(_))
+
+  def state: Option[State] = parameter("state").filter(_.nonEmpty).map(State(_))
+
+  def issuer: Option[String] = parameter("iss").filter(_.nonEmpty)
+
+  def error: Option[OAuthError] =
+    parameter("error").map(code => OAuthError.Rejected(ErrorCode.parse(code), parameter("error_description"), parameter("error_uri")))
+
+  def validated: Either[OAuthError, AuthorizationCallback] =
+    val broken   = AuthorizationCallback.Single.find(undecodable.contains)
+    val repeated = AuthorizationCallback.Single.find(name => parameters.count(_._1 == name) > 1)
+
+    if broken.isDefined
+    then Left(OAuthError.MalformedCallback(s"'${broken.mkString}' is not valid percent-encoding"))
+    else if repeated.isDefined
+    then Left(OAuthError.MalformedCallback(s"'${repeated.mkString}' appears more than once"))
+    else if code.isDefined && error.isDefined
+    then Left(OAuthError.MalformedCallback("it carries both a code and an error"))
+    else Right(this)
+  end validated
+
+  override def equals(other: Any): Boolean =
+    other match
+      case that: AuthorizationCallback => parameters == that.parameters
+      case _                           => false
+
+  override def hashCode: Int = parameters.hashCode
+
+  override def toString: String = s"AuthorizationCallback(${parameters.map((name, _) => Printable.of(name)).mkString(", ")})"
 
 object AuthorizationCallback:
-  def fromUrl(url: String): AuthorizationCallback = Urls.queryOf(url)
+  private val Single = List("state", "code", "iss", "error")
 
-  def fromForm(body: String): AuthorizationCallback = Urls.form(body)
+  def fromUrl(url: String): AuthorizationCallback = from(Urls.queryOf(url))
 
-  def fromParameters(parameters: Iterable[(String, String)]): AuthorizationCallback = parameters.toVector
+  def fromForm(body: String): AuthorizationCallback = from(Urls.form(body))
 
-  extension (callback: AuthorizationCallback)
-    inline def parameters: Vector[(String, String)] = callback
-    def parameter(name: String): Option[String]     = callback.collectFirst { case (key, value) if key == name => value }
-    def code: Option[AuthorizationCode]             = callback.parameter("code").filter(_.nonEmpty).map(AuthorizationCode(_))
-    def state: Option[State]                        = callback.parameter("state").filter(_.nonEmpty).map(State(_))
-    def issuer: Option[String]                      = callback.parameter("iss").filter(_.nonEmpty)
+  def fromParameters(parameters: Iterable[(String, String)]): AuthorizationCallback = new AuthorizationCallback(parameters.toVector, Vector.empty)
 
-    def error: Option[OAuthError] =
-      callback.parameter("error").map(code => OAuthError.Rejected(ErrorCode.parse(code), callback.parameter("error_description"), callback.parameter("error_uri")))
+  private def from(form: Urls.Form): AuthorizationCallback = new AuthorizationCallback(form.parameters, form.undecodable)

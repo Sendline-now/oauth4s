@@ -24,7 +24,7 @@ object Strava:
 
   def from[F[*]](config: OAuthClientConfig)(using F: Effect[F], http: HttpClient[F], codec: JsonCodec): Provider[F] =
     val client = OAuthClient[F](config)
-    val fetch  = ProviderImpl.fetched(client, Athlete, Nil)(profile)
+    val fetch  = ProviderImpl.fetched(client, config.endpoints.userInfo.getOrElse(Athlete), Nil)(profile)
 
     ProviderImpl.oauth(Name, client, pkce = false) { tokens =>
       tokens.raw.field("athlete") match

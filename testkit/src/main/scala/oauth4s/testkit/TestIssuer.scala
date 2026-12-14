@@ -6,8 +6,8 @@ import java.security.{KeyPair, KeyPairGenerator}
 
 import oauth4s.internal.Base64Url
 import oauth4s.json.{Json, JsonCodec}
-import oauth4s.{ClientId, IdToken, Issuer}
-import oauth4s.jwt.{Jwk, Jwks, JwsAlgorithm, JwtSigner}
+import oauth4s.{AccessToken, ClientId, IdToken, Issuer}
+import oauth4s.jwt.{Jwk, Jwks, JwsAlgorithm, JwtSigner, JwtValidation}
 
 final class TestIssuer private (val issuer: Issuer, val keyId: String, pair: KeyPair):
   val Lifetime: Long = 300
@@ -32,19 +32,28 @@ final class TestIssuer private (val issuer: Issuer, val keyId: String, pair: Key
 
   def key: Jwk = jwks.keys.head
 
-  def sign(claims: Json)(using JsonCodec): String =
-    JwtSigner.sign(claims, JwsAlgorithm.RS256, pair.getPrivate, Some(keyId)).fold(error => throw error.toThrowable, token => token)
+  def sign(claims: Json, tokenType: String = "JWT")(using JsonCodec): String =
+    JwtSigner.sign(claims, JwsAlgorithm.RS256, pair.getPrivate, Some(keyId), tokenType).fold(error => throw error.toThrowable, token => token)
 
   def idToken(audience: ClientId, subject: String, issuedAt: Instant, claims: (String, Json)*)(using JsonCodec): IdToken =
+    IdToken(sign(claimed(audience.value, subject, issuedAt, claims)))
+
+  def accessToken(audience: String, clientId: ClientId, subject: String, issuedAt: Instant, claims: (String, Json)*)(using JsonCodec): AccessToken =
+    val own = Vector("client_id" -> Json.str(clientId.value), "jti" -> Json.str(s"$subject-${issuedAt.toEpochMilli}"))
+
+    AccessToken(sign(claimed(audience, subject, issuedAt, own ++ claims), JwtValidation.AccessTokenType))
+  end accessToken
+
+  private def claimed(audience: String, subject: String, issuedAt: Instant, extra: Seq[(String, Json)]): Json =
     val standard = Vector(
       "iss" -> Json.str(issuer.value),
       "sub" -> Json.str(subject),
-      "aud" -> Json.str(audience.value),
+      "aud" -> Json.str(audience),
       "iat" -> Json.num(issuedAt.getEpochSecond),
       "exp" -> Json.num(issuedAt.getEpochSecond + Lifetime),
     )
 
-    IdToken(sign(Json.Obj(standard ++ claims)))
+    Json.Obj(standard.filterNot((name, _) => extra.exists(_._1 == name)) ++ extra.filterNot((_, value) => value == Json.Null))
 
   private def unsigned(bytes: Array[Byte]): Array[Byte] = bytes.dropWhile(_ == 0)
 

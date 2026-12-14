@@ -1,5 +1,7 @@
 package oauth4s.http
 
+import java.io.IOException
+
 import scala.annotation.implicitNotFound
 
 @implicitNotFound(
@@ -10,4 +12,8 @@ trait HttpClient[F[*]]:
   def send(request: HttpRequest): F[HttpResponse]
 
 object HttpClient:
+  val MaxBodyBytes: Int = 1024 * 1024
+
   inline def apply[F[*]](using client: HttpClient[F]): client.type = client
+
+final class ResponseTooLargeException(val limit: Int) extends IOException(s"the response is larger than $limit bytes")

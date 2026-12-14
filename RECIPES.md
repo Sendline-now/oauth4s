@@ -15,36 +15,42 @@ against an authorization server on a loopback port, so the page keeps up with th
 
 ## Keeping the flow between two requests
 
-`authorize` and `login` happen in two different HTTP requests, and the flow has to get from one to the other. The
-`state` is already a random, single-use name for it, so the simplest store is a map keyed by state:
+`authorize` and `login` happen in two different HTTP requests, and the flow has to get from one to the other **in the
+same browser**. The `state` alone does not prove that: it is in the address an attacker can send to a victim, and a map
+keyed by it would sign the victim in to the attacker's account. A cookie proves it, and `FlowSeal` makes the flow fit to
+be one — encrypted and authenticated with AES-256-GCM, and refused when it is older than ten minutes:
 
 ```scala
-final class SignIn(provider: Provider[IO], redirect: RedirectUri, pending: Ref[IO, Map[State, AuthorizationFlow]]):
+final class SignIn(provider: Provider[IO], redirect: RedirectUri, seal: FlowSeal):
 
-  def begin: IO[String] =
-    provider.authorize(redirect).flatMap(flow => pending.update(_ + (flow.state -> flow)).as(flow.url))
+  def begin(returnTo: String): IO[(String, String)] = // the address for the browser, and the value of its cookie
+    for
+      flow   <- provider.authorize(redirect)
+      cookie <- seal.seal[IO](flow.withAttribute("returnTo", returnTo))
+    yield (flow.url, cookie)
 
-  def finish(callback: AuthorizationCallback): IO[Login] =
-    val waiting = callback.state.fold(IO.none[AuthorizationFlow])(state => pending.modify(flows => (flows - state, flows.get(state))))
-
-    waiting.flatMap {
-      case Some(flow) => provider.login(flow, callback)
-      case None       => IO.raiseError(IllegalStateException("no sign-in is waiting for this callback"))
-    }
-
-object SignIn:
-  def of(provider: Provider[IO], redirect: RedirectUri): IO[SignIn] =
-    Ref.of[IO, Map[State, AuthorizationFlow]](Map.empty).map(SignIn(provider, redirect, _))
+  def finish(cookie: Option[String], callback: AuthorizationCallback): IO[(Login, String)] =
+    for
+      sealedFlow <- IO.fromOption(cookie)(IllegalStateException("no sign-in was started in this browser"))
+      flow       <- seal.open[IO](sealedFlow)
+      login      <- provider.login(flow, callback)
+    yield (login, flow.attribute("returnTo").getOrElse("/"))
 ```
 
-`finish` removes the flow as it reads it, so a callback replayed by a back button or by an attacker finds nothing. A
-callback whose state was never issued finds nothing either, which is the CSRF check done one step earlier.
+`begin` gives the address for a redirect and the value of the cookie; `finish` takes the value back. Around it:
 
-In a service with more than one instance the map is a table or a cache with an expiry of a few minutes, or the flow
-rides in an encrypted, `HttpOnly`, `SameSite=Lax` cookie. `flow.toFields` gives the flow as a `Map[String, String]`
-to put in a session, a Redis hash or a cookie. `AuthorizationFlow.fromFields(fields)` gives it back, or an `OAuthError`
-when the stored fields lack the state or hold a verifier PKCE would not accept. Whatever holds the flow must be
-readable only by the browser that started it, because the verifier is what makes a stolen code useless.
+- Set the cookie `HttpOnly`, `Secure`, `SameSite=Lax`, with the callback's path and a `Max-Age` of ten minutes. Apple
+  answers with a cross-site `POST`, on which a `Lax` cookie is not sent: its cookie needs `SameSite=None`.
+- Clear the cookie in the response to the callback, whether the sign-in succeeded or not. A sealed flow can be opened
+  more than once until it is too old; what stops a replay is that the provider takes a code once.
+- One cookie holds one flow. If users start a sign-in in two tabs, put a hash of the `state` in the cookie's name and
+  pick by the `state` of the callback.
+- Check `returnTo` before you redirect to it: a path of your own, not an address. The seal proves that your service
+  wrote it, not that it was a good idea.
+- Make the key once with `FlowSeal.generateKey` and keep it with the other secrets. Every instance needs the same one.
+
+A service with server-side sessions needs no seal: store `flow.toFields` in the session of the browser, with an expiry
+and under the `state`, take it out as you read it, and give it to `AuthorizationFlow.fromFields`.
 
 ## Calling an API with a token that stays fresh
 
@@ -53,43 +59,66 @@ resource server restarted with new keys — and then the API says so with a `401
 
 ```scala
 def withToken[A](tokens: TokenSource[IO])(call: AccessToken => IO[Either[Int, A]]): IO[A] =
-  val once = tokens.accessToken.flatMap(call)
-
-  once.flatMap {
-    case Left(401) => tokens.invalidate >> once // revoked before it expired: one more try, with a new token
-    case answer    => IO.pure(answer)
-  }.flatMap(answer => IO.fromEither(answer.left.map(status => IllegalStateException(s"the API answered HTTP $status"))))
+  tokens.accessToken.flatMap { token =>
+    call(token).flatMap {
+      case Left(401) => tokens.invalidate(token) >> tokens.accessToken.flatMap(call) // revoked early: one more try
+      case answer    => IO.pure(answer)
+    }
+  }
+    .flatMap(answer => IO.fromEither(answer.left.map(status => IllegalStateException(s"the API answered HTTP $status"))))
 ```
 
-One retry, not a loop: a second `401` with a token issued a moment ago is not an expiry, it is a permission problem.
+`invalidate` is told which token was refused. When ten requests fail with the same one, the first renews it and the
+other nine find the new one. One retry, not a loop: a second `401` with a token issued a moment ago is not an expiry, it
+is a permission problem. The call runs twice, so it has to be one that a refused request leaves untouched, which is what
+a `401` promises for most APIs, or safe to repeat.
 
 ## Keeping a user's tokens
 
-A user's access token outlives the request that obtained it. Store the token response as it is, and let a
-`TokenSource` decide whether it still serves:
+A user's access token outlives the request that obtained it. Store the token response, and let one `TokenSource` per
+user decide whether it still serves:
 
 ```scala
-final class Sessions(client: OAuthClient[IO], load: String => IO[Option[String]], save: (String, String) => IO[Unit]):
+final class Sessions(
+    client: OAuthClient[IO],
+    load: String => IO[Option[String]],
+    save: (String, String) => IO[Unit],
+    sources: Ref[IO, Map[String, TokenSource[IO]]],
+):
 
-  def signedIn(user: String, tokens: TokenResponse): IO[Unit] = save(user, tokens.asJson.noSpaces)
+  def signedIn(user: String, tokens: TokenResponse): IO[Unit] =
+    save(user, tokens.asJson.noSpaces) >> sources.update(_ - user)
 
   def accessToken(user: String): IO[Option[AccessToken]] =
-    load(user).flatMap {
-      case None       => IO.none
-      case Some(text) =>
-        for
-          stored <- IO.fromEither(decode[TokenResponse](text))
-          fresh  <- TokenSource.refreshing(client, stored).token // the stored token while it is valid, a refreshed one after
-          _      <- IO.whenA(fresh ne stored)(save(user, fresh.asJson.noSpaces))
-        yield Some(fresh.accessToken)
+    sources.get.map(_.get(user)).flatMap {
+      case Some(source) => source.accessToken.map(Some(_))
+      case None         =>
+        load(user).flatMap {
+          case None       => IO.none
+          case Some(text) => IO.fromEither(decode[TokenResponse](text)).flatMap(opened(user, _)).flatMap(_.accessToken).map(Some(_))
+        }
     }
+
+  private def opened(user: String, stored: TokenResponse): IO[TokenSource[IO]] =
+    val source = TokenSource.persisted(client, stored)(renewed => save(user, renewed.asJson.noSpaces))
+
+    sources.modify(open => open.get(user).fold((open.updated(user, source), source))(first => (open, first)))
+
+object Sessions:
+  def of(client: OAuthClient[IO], load: String => IO[Option[String]], save: (String, String) => IO[Unit]): IO[Sessions] =
+    Ref.of[IO, Map[String, TokenSource[IO]]](Map.empty).map(Sessions(client, load, save, _))
 ```
 
-The stored document keeps `issued_at`, so `expiresAt` is still right after a restart. `fresh ne stored` is true exactly
-when the server was asked, and that is the moment to save: with a provider that rotates refresh tokens — Strava, VK ID,
-Microsoft — the old one is already dead.
+The stored document keeps `issued_at`, so `expiresAt` is still right after a restart. `TokenSource.persisted` saves a
+renewed token before it hands it out: with a provider that rotates refresh tokens — Strava, VK ID, Microsoft — the old
+one is already dead, and a crash between the two would lose the user's session. When `save`
+fails, the renewed token is held back, and the next call saves it again without asking the server for another.
 
-A refresh token is a credential. Encrypt the column.
+- **One source per user**, which is what the map is for. A new source for each request would renew the same refresh token
+  several times at once, and a provider may answer that by revoking the whole session. In a real service the map is a
+  cache with a size and an expiry.
+- **Several instances of the service** need a lock around the renewal, in the store that holds the token.
+- A refresh token is a credential. Encrypt the column.
 
 ## Protecting your own API
 
@@ -97,29 +126,40 @@ The other side of OAuth: your service is the resource server, and it has to deci
 request is good. `oauth4s-jwt` is enough for that:
 
 ```scala
+enum Refusal(val status: Int):
+  case NoToken                           extends Refusal(401)
+  case InvalidToken(error: JwtException) extends Refusal(401) // for your log; the caller is told "invalid_token" and no more
+  case InsufficientScope(scope: String)  extends Refusal(403)
+  case KeysUnavailable(error: Throwable) extends Refusal(503) // our trouble, not the caller's: a retry may work
+
 final class Guard(keys: JwksSource[IO], rules: JwtValidation):
 
-  def allow(authorization: Option[String], scope: String): IO[Either[String, Jwt]] =
+  def allow(authorization: Option[String], scope: String): IO[Either[Refusal, Jwt]] =
     authorization.collect { case s"Bearer $token" => token } match
-      case None        => IO.pure(Left("the request carries no bearer token"))
+      case None        => IO.pure(Left(Refusal.NoToken))
       case Some(token) =>
         JwtVerifier.verify[IO](token, keys, rules).attempt.map {
           case Right(jwt) if granted(jwt).contains(scope) => Right(jwt)
-          case Right(_)                                   => Left(s"the token was not granted $scope")
-          case Left(refused: JwtException)                => Left(refused.error.message)
-          case Left(other)                                => Left(s"the keys could not be read: ${other.getMessage}")
+          case Right(_)                                   => Left(Refusal.InsufficientScope(scope))
+          case Left(refused: JwtException)                => Left(Refusal.InvalidToken(refused))
+          case Left(other)                                => Left(Refusal.KeysUnavailable(other))
         }
 
   private def granted(jwt: Jwt): Scope = Scope.parse(jwt.claims.string("scope").getOrElse(""))
 
 object Guard:
   def of(issuer: String, audience: String, jwks: Endpoint)(using HttpClient[IO]): Guard =
-    Guard(JwksSource.remote[IO](jwks), JwtValidation.of(issuer, audience))
+    Guard(JwksSource.remote[IO](jwks), JwtValidation.accessToken(issuer, audience))
 ```
 
-`JwtValidation.of` pins the issuer and the audience, and the default algorithm list is asymmetric only. What the
-audience of an access token is, and whether the scope is a `scope` string or a `scp` array, differs between
-authorization servers; check what yours issues before copying the last lines.
+`JwtValidation.accessToken` is the profile of RFC 9068: the issuer, the audience of your API, `typ: at+jwt`, and the
+claims an access token must have. The type is what keeps an ID token of the same issuer out. An authorization server that
+does not follow the RFC — many do not set the type — needs `JwtValidation.of(issuer, audience)` and a check that tells its
+access tokens from its ID tokens, for instance `withRequired("scope")` and a `withCheck` on the claim it uses. Whether the
+scope is a `scope` string or a `scp` array differs too, so look at a token of yours before copying the last lines.
+
+The four refusals are four different answers. Keys that cannot be read are your service's trouble, so the caller gets a
+`503` and may try again; the exceptions inside are for your log, not for the response.
 
 This works for access tokens that are JWTs. For opaque tokens the answer is `client.introspect(token)`, which asks the
 authorization server on every call — cache the answer for a few seconds if the endpoint is not free.
@@ -182,9 +222,10 @@ def apple(p8: Path)(using HttpClient[IO]): IO[Provider[IO]] =
 Three things about Apple that are not in the code:
 
 - The callback is a `POST`, so the route that receives it reads a form: `provider.login(flow, AuthorizationCallback.fromForm(body))`.
-  A cookie with `SameSite=Lax` is not sent on that request, so a flow kept in a cookie needs `SameSite=None; Secure`,
-  or keep it on the server.
+  A cookie with `SameSite=Lax` is not sent on that request, so the flow's cookie needs `SameSite=None; Secure`, and so
+  does the session cookie of a server that keeps flows itself.
 - The user's name arrives only on their first sign-in, in the `user` field of that form. `login` reads it into the
-  profile; store it then, because Apple will not send it again.
+  profile; store it then, because Apple will not send it again. It went through the browser, so treat it as something the
+  user typed.
 - The email may be a relay address at `privaterelay.appleid.com`. It is stable for your application and accepts mail
   only from the domains you registered with Apple.

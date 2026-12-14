@@ -20,6 +20,7 @@ trait Effect[F[*]]:
   def raiseError[A](error: Throwable): F[A]
   def handleErrorWith[A](fa: F[A])(f: Throwable => F[A]): F[A]
   def sleep(duration: FiniteDuration): F[Unit]
+  def background[A](fa: => F[A])(done: Either[Throwable, A] => Unit): F[Unit]
 
   def realTime: F[Instant]       = delay(Instant.now())
   def blocking[A](a: => A): F[A] = delay(a)
@@ -57,5 +58,12 @@ object Effect:
     def raiseError[A](error: Throwable): Try[A]                        = Failure(error)
     def handleErrorWith[A](fa: Try[A])(f: Throwable => Try[A]): Try[A] = fa.recoverWith { case error => f(error) }
     def sleep(duration: FiniteDuration): Try[Unit]                     = Try(Thread.sleep(duration.toMillis))
+
+    def background[A](fa: => Try[A])(done: Either[Throwable, A] => Unit): Try[Unit] =
+      try Success(done(suspend(fa).toEither))
+      catch
+        case error: Throwable =>
+          done(Left(error))
+          throw error
 
     override def suspend[A](fa: => Try[A]): Try[A] = Try(fa).flatten

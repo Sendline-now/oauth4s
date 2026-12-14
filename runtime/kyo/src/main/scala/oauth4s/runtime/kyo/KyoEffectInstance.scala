@@ -20,6 +20,9 @@ trait KyoEffectInstance:
     def handleErrorWith[A](fa: KIO[A])(f: Throwable => KIO[A]): KIO[A] = Abort.recover[Throwable](f, f)(fa)
     def sleep(duration: FiniteDuration): KIO[Unit]                     = Async.sleep(Duration.fromScala(duration))
 
+    def background[A](fa: => KIO[A])(done: Either[Throwable, A] => Unit): KIO[Unit] =
+      Fiber.initUnscoped(Abort.run[Throwable](Sync.defer(fa)).map(result => Sync.defer(done(result.toEither)))).unit
+
     override def realTime: KIO[Instant]            = Clock.now.map(_.toJava)
     override def suspend[A](fa: => KIO[A]): KIO[A] = Sync.defer(fa)
 

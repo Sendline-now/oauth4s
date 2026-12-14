@@ -25,14 +25,15 @@ final class Grants(client: OAuthClient[IO], refreshToken: RefreshToken, accessTo
       token  <- client.awaitDevice(device)                   // polls at the server's interval, backs off on slow_down
     yield token
 
-final class Tokens(client: OAuthClient[IO], stored: TokenResponse):
+final class Tokens(client: OAuthClient[IO], stored: TokenResponse, save: TokenResponse => IO[Unit]):
   val service: TokenSource[IO] = TokenSource.clientCredentials(client, Scope.of("read"))
-  val user: TokenSource[IO]    = TokenSource.refreshing(client, stored)
+  val user: TokenSource[IO]    = TokenSource.persisted(client, stored)(save) // every renewed token goes through save first
 
   def call[A](request: AccessToken => IO[A]): IO[A] =
     service.accessToken.flatMap(request) // asks once, then serves from memory until a minute before the expiry
 
-  val refused: IO[Unit] = service.invalidate // the resource server answered 401: the next call asks again
+  def refused(token: AccessToken): IO[Unit] =
+    service.invalidate(token) // the resource server answered 401 to it: the next call asks for another
 
   def active(token: AccessToken): IO[Boolean] =
     client.introspect(token).map(answer => answer.active && answer.scope.exists(_.contains("read")))

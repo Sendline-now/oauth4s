@@ -52,9 +52,10 @@ object Dependencies {
   }
 
   object Http4s {
-    val client = "org.http4s" %% "http4s-client" % Versions.http4s
+    val client      = "org.http4s" %% "http4s-client"       % Versions.http4s
+    val emberClient = "org.http4s" %% "http4s-ember-client" % Versions.http4s % Test
 
-    val all: Seq[ModuleID] = Seq(client)
+    val all: Seq[ModuleID] = Seq(client, emberClient)
   }
 
   object Sttp {

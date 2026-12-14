@@ -1,7 +1,7 @@
 package oauth4s.providers
 
 import oauth4s.json.Json
-import oauth4s.oidc.{OidcClient, UserInfo}
+import oauth4s.oidc.{Identity, OidcClient, UserInfo}
 import oauth4s.providers.internal.ProviderImpl
 import oauth4s.{AuthorizationCallback, AuthorizationFlow, AuthorizationOptions, Effect, Endpoint, OAuthClient, OAuthError, RedirectUri, TokenResponse}
 
@@ -38,8 +38,7 @@ final class UserProfile private[providers] (
 
   override def hashCode: Int = fields.hashCode
 
-  override def toString: String =
-    s"UserProfile(provider = $provider, id = $id, name = $name, username = $username, email = $email, emailVerified = $emailVerified, picture = $picture)"
+  override def toString: String = s"UserProfile(provider = $provider, id = $id)"
 
   private def fields: Vector[Any] = Vector[Any](provider, id, name, username, email, emailVerified, picture, raw)
 
@@ -78,7 +77,7 @@ object UserProfile:
       raw = raw,
     )
 
-final case class Login(tokens: TokenResponse, profile: UserProfile)
+final case class Login(identity: Identity, tokens: TokenResponse, profile: UserProfile)
 
 trait Provider[F[*]]:
   def name: String
@@ -88,7 +87,7 @@ trait Provider[F[*]]:
 
   def login(flow: AuthorizationFlow, callback: AuthorizationCallback): F[Login]
 
-  def profile(tokens: TokenResponse): F[UserProfile]
+  def profile(tokens: TokenResponse, identity: Identity): F[UserProfile]
 
 object Provider:
 
@@ -97,13 +96,13 @@ object Provider:
   )(using Effect[F]): Provider[F] =
     ProviderImpl.oauth(name, client, pkce = true)(ProviderImpl.fetched(client, profileEndpoint, parameters)(profile))
 
-  def oidc[F[*]](name: String, client: OidcClient[F])(using F: Effect[F]): Provider[F] =
-    ProviderImpl.oidc(name, client, pkce = true)((tokens, _) => F.map(client.userInfo(tokens.accessToken))(profile(name, _)))
+  def oidc[F[*]](name: String, client: OidcClient[F])(using Effect[F]): Provider[F] =
+    ProviderImpl.oidc(name, client, pkce = true)((info, _) => Right(profile(name, info)))
 
   def profile(name: String, info: UserInfo): UserProfile =
     new UserProfile(
       provider = name,
-      id = info.subject.getOrElse(""),
+      id = info.subject,
       name = info.name,
       username = info.preferredUsername,
       email = info.email,

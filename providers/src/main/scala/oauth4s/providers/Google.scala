@@ -2,6 +2,7 @@ package oauth4s.providers
 
 import oauth4s.*
 import oauth4s.http.HttpClient
+import oauth4s.internal.Fields
 import oauth4s.json.{Json, JsonCodec}
 import oauth4s.oidc.{OidcClient, OidcConfig}
 import oauth4s.providers.internal.ProviderImpl
@@ -29,10 +30,7 @@ object Google:
     from(config(clientId, clientSecret))
 
   def from[F[*]](config: OidcConfig)(using Effect[F], HttpClient[F], JsonCodec): Provider[F] =
-    val client = OidcClient[F](config)
-    val fetch  = ProviderImpl.fetched(client.oauth, UserInfo, Nil)(profile)
-
-    ProviderImpl.oidc(Name, client, pkce = true)((tokens, _) => fetch(tokens))
+    ProviderImpl.oidc(Name, OidcClient[F](config), pkce = true, issuer = Some(Issuer))((info, _) => profile(info.raw))
 
   def profile(json: Json): Either[OAuthError, UserProfile] =
     ProviderImpl.required(json, "sub").map { id =>
@@ -42,7 +40,7 @@ object Google:
         name = json.string("name"),
         username = None,
         email = json.string("email"),
-        emailVerified = json.boolean("email_verified"),
+        emailVerified = Fields.flag(json, "email_verified"),
         picture = json.string("picture"),
         raw = json,
       )

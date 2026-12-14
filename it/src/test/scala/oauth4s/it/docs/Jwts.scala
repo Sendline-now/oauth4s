@@ -9,7 +9,7 @@ import oauth4s.Endpoint
 import oauth4s.json.Json
 import oauth4s.http.HttpClient
 import oauth4s.http.jdk.JdkHttpClient
-import oauth4s.jwt.{Jwks, JwksSource, JwsAlgorithm, Jwt, JwtError, JwtSigner, JwtValidation, JwtVerifier}
+import oauth4s.jwt.{Jwks, JwksSource, JwsAlgorithm, Jwt, JwtError, JwtSigner, JwtValidation, JwtVerifier, UnverifiedJwt}
 
 import scala.concurrent.duration.given
 import oauth4s.runtime.cats.CatsInstances.given
@@ -28,6 +28,12 @@ def verified(token: String): IO[Jwt] =
 
 def offline(token: String, jwks: Jwks): Either[JwtError, Jwt] =
   JwtVerifier.verify(token, jwks, rules, Instant.now()) // no effect, no network
+
+def atTheApi(token: String): IO[Jwt] = // an access token of RFC 9068: its type, its audience and its claims, so an ID token is refused
+  JwtVerifier.verify[IO](token, keys, JwtValidation.accessToken("https://auth.example.com", "https://api.example.com"))
+
+def unchecked(token: String): Either[JwtError, UnverifiedJwt] =
+  UnverifiedJwt.parse(token) // for a log or a debugger: nothing here has been verified, and the type says so
 
 def read(jwt: Jwt): (Option[String], Vector[String], Option[Instant], Vector[String]) =
   (jwt.claims.subject, jwt.claims.audience, jwt.claims.expiresAt, jwt.claims.raw.strings("roles"))

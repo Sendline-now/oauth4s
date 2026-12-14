@@ -19,11 +19,15 @@ final class ServerMetadata private (
     val codeChallengeMethodsSupported: Vector[String],
     val tokenEndpointAuthMethodsSupported: Vector[String],
     val idTokenSigningAlgValuesSupported: Vector[String],
+    val issuerParameterSupported: Boolean,
     val raw: Json,
 ):
   def supportsPkce: Boolean = codeChallengeMethodsSupported.contains(PkceMethod.S256.value)
 
-  def supportsGrant(grant: GrantType): Boolean = grantTypesSupported.isEmpty || grantTypesSupported.contains(grant.value)
+  def supportsGrant(grant: GrantType): Boolean =
+    if grantTypesSupported.isEmpty
+    then ServerMetadata.DefaultGrants.contains(grant.value)
+    else grantTypesSupported.contains(grant.value)
 
   def supportsScope(token: String): Boolean = scopesSupported.isEmpty || scopesSupported.contains(token)
 
@@ -57,6 +61,8 @@ final class ServerMetadata private (
 
   def withIdTokenSigningAlgValuesSupported(value: Vector[String]): ServerMetadata = copy(idTokenSigningAlgValuesSupported = value)
 
+  def withIssuerParameterSupported(value: Boolean): ServerMetadata = copy(issuerParameterSupported = value)
+
   def withRaw(value: Json): ServerMetadata = copy(raw = value)
 
   override def equals(other: Any): Boolean =
@@ -86,6 +92,7 @@ final class ServerMetadata private (
       codeChallengeMethodsSupported,
       tokenEndpointAuthMethodsSupported,
       idTokenSigningAlgValuesSupported,
+      issuerParameterSupported,
       raw,
     )
 
@@ -105,6 +112,7 @@ final class ServerMetadata private (
       codeChallengeMethodsSupported: Vector[String] = codeChallengeMethodsSupported,
       tokenEndpointAuthMethodsSupported: Vector[String] = tokenEndpointAuthMethodsSupported,
       idTokenSigningAlgValuesSupported: Vector[String] = idTokenSigningAlgValuesSupported,
+      issuerParameterSupported: Boolean = issuerParameterSupported,
       raw: Json = raw,
   ): ServerMetadata =
     new ServerMetadata(
@@ -123,10 +131,12 @@ final class ServerMetadata private (
       codeChallengeMethodsSupported = codeChallengeMethodsSupported,
       tokenEndpointAuthMethodsSupported = tokenEndpointAuthMethodsSupported,
       idTokenSigningAlgValuesSupported = idTokenSigningAlgValuesSupported,
+      issuerParameterSupported = issuerParameterSupported,
       raw = raw,
     )
 
 object ServerMetadata:
+  private val DefaultGrants = Vector("authorization_code", "implicit")
 
   def apply(issuer: Issuer): ServerMetadata =
     new ServerMetadata(
@@ -145,12 +155,13 @@ object ServerMetadata:
       codeChallengeMethodsSupported = Vector.empty,
       tokenEndpointAuthMethodsSupported = Vector.empty,
       idTokenSigningAlgValuesSupported = Vector.empty,
+      issuerParameterSupported = false,
       raw = Json.empty,
     )
 
   def fromJson(json: Json): Either[OAuthError, ServerMetadata] =
     for
-      issuer              <- Fields.required(json, "issuer")
+      issuer              <- Fields.required(json, "issuer").flatMap(Issuer.parse)
       authorization       <- Fields.endpoint(json, "authorization_endpoint")
       token               <- Fields.endpoint(json, "token_endpoint")
       deviceAuthorization <- Fields.endpoint(json, "device_authorization_endpoint")
@@ -160,7 +171,7 @@ object ServerMetadata:
       jwks                <- Fields.endpoint(json, "jwks_uri")
       endSession          <- Fields.endpoint(json, "end_session_endpoint")
     yield new ServerMetadata(
-      issuer = Issuer(issuer),
+      issuer = issuer,
       authorizationEndpoint = authorization,
       tokenEndpoint = token,
       deviceAuthorizationEndpoint = deviceAuthorization,
@@ -175,6 +186,7 @@ object ServerMetadata:
       codeChallengeMethodsSupported = json.strings("code_challenge_methods_supported"),
       tokenEndpointAuthMethodsSupported = json.strings("token_endpoint_auth_methods_supported"),
       idTokenSigningAlgValuesSupported = json.strings("id_token_signing_alg_values_supported"),
+      issuerParameterSupported = json.boolean("authorization_response_iss_parameter_supported").contains(true),
       raw = json,
     )
   end fromJson

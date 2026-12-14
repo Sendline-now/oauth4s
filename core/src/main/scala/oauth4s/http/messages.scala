@@ -2,27 +2,28 @@ package oauth4s.http
 
 import scala.annotation.targetName
 
+import oauth4s.internal.Printable
+
 enum HttpMethod(val name: String):
   case Get  extends HttpMethod("GET")
   case Post extends HttpMethod("POST")
 
-opaque type HttpHeaders = Vector[(String, String)]
+final case class HttpHeaders(toVector: Vector[(String, String)]):
+  def get(name: String): Option[String]             = toVector.collectFirst { case (key, value) if key.equalsIgnoreCase(name) => value }
+  def all(name: String): Vector[String]             = toVector.collect { case (key, value) if key.equalsIgnoreCase(name) => value }
+  def add(name: String, value: String): HttpHeaders = HttpHeaders(toVector :+ (name -> value))
+
+  @targetName("concat")
+  def ++(other: HttpHeaders): HttpHeaders = HttpHeaders(toVector ++ other.toVector)
+
+  override def toString: String = s"HttpHeaders(${toVector.map(_._1).mkString(", ")})"
 
 object HttpHeaders:
-  val empty: HttpHeaders = Vector.empty
+  val empty: HttpHeaders = HttpHeaders(Vector.empty)
 
-  def of(values: (String, String)*): HttpHeaders = values.toVector
+  def of(values: (String, String)*): HttpHeaders = HttpHeaders(values.toVector)
 
-  def from(values: Iterable[(String, String)]): HttpHeaders = values.toVector
-
-  extension (headers: HttpHeaders)
-    inline def toVector: Vector[(String, String)]     = headers
-    def get(name: String): Option[String]             = headers.collectFirst { case (key, value) if key.equalsIgnoreCase(name) => value }
-    def all(name: String): Vector[String]             = headers.collect { case (key, value) if key.equalsIgnoreCase(name) => value }
-    def add(name: String, value: String): HttpHeaders = headers :+ (name -> value)
-
-    @targetName("concat")
-    def ++(other: HttpHeaders): HttpHeaders = headers ++ other
+  def from(values: Iterable[(String, String)]): HttpHeaders = HttpHeaders(values.toVector)
 
 final class HttpRequest private (
     val method: HttpMethod,
@@ -49,7 +50,7 @@ final class HttpRequest private (
 
   override def hashCode: Int = Vector[Any](method, url, headers, body).hashCode
 
-  override def toString: String = s"HttpRequest(${method.name} $url)"
+  override def toString: String = s"HttpRequest(${method.name} ${Printable.url(url)})"
 
   private def copy(
       method: HttpMethod = method,
@@ -75,6 +76,7 @@ object HttpRequest:
 final case class HttpResponse(status: Int, headers: HttpHeaders, body: String):
   def isSuccess: Boolean                   = status >= 200 && status < 300
   def header(name: String): Option[String] = headers.get(name)
+  override def toString: String            = s"HttpResponse($status)"
 
 object HttpResponse:
   def of(status: Int, body: String, headers: (String, String)*): HttpResponse = HttpResponse(status, HttpHeaders.of(headers*), body)

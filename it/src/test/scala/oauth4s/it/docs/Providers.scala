@@ -4,6 +4,7 @@ import cats.effect.IO
 
 import oauth4s.*
 import oauth4s.jwt.JwtSigner
+import oauth4s.oidc.Identity
 import oauth4s.http.HttpClient
 import oauth4s.http.jdk.JdkHttpClient
 import oauth4s.providers.{Apple, Facebook, Google, Instagram, Login, Microsoft, Provider, Strava, UserProfile, VkId, X}
@@ -21,8 +22,11 @@ val google: Provider[IO] = Google[IO](id, secret)
 val withRefreshToken: IO[AuthorizationFlow] =
   google.authorize(redirect, Google.Offline) // access_type=offline and prompt=consent
 
-val microsoft: Provider[IO] = Microsoft[IO](id, secret)                          // Microsoft.Common: any account
-val workOnly: Provider[IO]  = Microsoft[IO](id, secret, Microsoft.Organizations) // or Microsoft.Consumers, or a tenant id
+val microsoft: Provider[IO] = Microsoft[IO](id, secret)                                 // Tenant.Common: any account
+val workOnly: Provider[IO]  = Microsoft[IO](id, secret, Microsoft.Tenant.Organizations) // or Tenant.Consumers
+
+val ownTenant: IO[Provider[IO]] = // one tenant: Tenant.parse reads its id, Tenant.named asks Microsoft for the id of a domain
+  Microsoft.Tenant.named[IO]("contoso.com").map(tenant => Microsoft[IO](id, secret, tenant))
 
 def apple(p8: String): Provider[IO] =
   val key = JwtSigner.privateKey(p8, "EC").fold(error => throw error.toThrowable, identity)
@@ -64,8 +68,8 @@ val xWithRefreshToken: IO[AuthorizationFlow] =
 val olderGraph: Provider[IO] =
   Facebook.from(Facebook.config(id, secret, version = "v26.0").withScope(Scope.of("public_profile")))
 
-def whoIs(provider: Provider[IO], tokens: TokenResponse): IO[UserProfile] =
-  provider.profile(tokens) // the profile again, later, from tokens you kept
+def whoIs(provider: Provider[IO], tokens: TokenResponse, identity: Identity): IO[UserProfile] =
+  provider.profile(tokens, identity) // the profile again, later, from tokens you kept; refused when it is someone else's
 
 def revoke(tokens: TokenResponse): IO[Unit] =
   google.oauth.revokeAccessToken(tokens.accessToken) // the OAuth client underneath, for everything else

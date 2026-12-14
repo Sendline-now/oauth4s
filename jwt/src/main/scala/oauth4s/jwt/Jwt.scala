@@ -9,54 +9,76 @@ final case class JwtHeader(
     algorithm: String,
     keyId: Option[String],
     tokenType: Option[String],
-    critical: Vector[String],
     raw: Json,
-)
+):
+  override def toString: String = s"JwtHeader(algorithm = $algorithm, keyId = $keyId, tokenType = $tokenType)"
 
-opaque type JwtClaims = Json
+final case class JwtClaims(raw: Json):
+  def claim(name: String): Option[Json]                              = raw.field(name)
+  def string(name: String): Option[String]                           = raw.string(name)
+  def flag(name: String): Option[Boolean]                            = Fields.flag(raw, name)
+  def instant(name: String): Option[Instant]                         = raw.field(name).flatMap(Fields.pointInTime)
+  def issuer: Option[String]                                         = raw.string("iss")
+  def subject: Option[String]                                        = raw.string("sub")
+  def audience: Vector[String]                                       = Fields.stringOrStrings(raw, "aud")
+  def expiresAt: Option[Instant]                                     = instant("exp")
+  def notBefore: Option[Instant]                                     = instant("nbf")
+  def issuedAt: Option[Instant]                                      = instant("iat")
+  def tokenId: Option[String]                                        = raw.string("jti")
+  def nonce: Option[String]                                          = raw.string("nonce")
+  def decode[A](using decoder: JsonDecoder[A]): Either[JsonError, A] = decoder.decode(raw)
 
-object JwtClaims:
-  def apply(json: Json): JwtClaims = json
+  override def toString: String = s"JwtClaims(${raw.asObject.toVector.flatten.map(_._1).mkString(", ")})"
 
-  extension (claims: JwtClaims)
-    inline def raw: Json                                               = claims
-    def claim(name: String): Option[Json]                              = claims.field(name)
-    def string(name: String): Option[String]                           = claims.string(name)
-    def flag(name: String): Option[Boolean]                            = claims.boolean(name).orElse(claims.string(name).flatMap(_.toBooleanOption))
-    def instant(name: String): Option[Instant]                         = Fields.instant(claims, name)
-    def issuer: Option[String]                                         = claims.string("iss")
-    def subject: Option[String]                                        = claims.string("sub")
-    def audience: Vector[String]                                       = Fields.stringOrStrings(claims, "aud")
-    def expiresAt: Option[Instant]                                     = Fields.instant(claims, "exp")
-    def notBefore: Option[Instant]                                     = Fields.instant(claims, "nbf")
-    def issuedAt: Option[Instant]                                      = Fields.instant(claims, "iat")
-    def tokenId: Option[String]                                        = claims.string("jti")
-    def nonce: Option[String]                                          = claims.string("nonce")
-    def decode[A](using decoder: JsonDecoder[A]): Either[JsonError, A] = decoder.decode(claims)
+final class Jwt private[jwt] (val header: JwtHeader, val claims: JwtClaims):
 
-final case class Jwt(header: JwtHeader, claims: JwtClaims, signature: Vector[Byte], signingInput: String)
+  override def equals(other: Any): Boolean =
+    other match
+      case that: Jwt => header == that.header && claims == that.claims
+      case _         => false
 
-object Jwt:
+  override def hashCode: Int = Vector[Any](header, claims).hashCode
 
-  def parse(token: String)(using JsonCodec): Either[JwtError, Jwt] =
-    token.trim.split("\\.", -1) match
-      case Array(headerPart, claimsPart, signaturePart) =>
-        for
-          header    <- part(headerPart, "header")
-          claims    <- part(claimsPart, "claims")
-          algorithm <- header.string("alg").toRight(JwtError.Malformed("the header has no 'alg'"))
-          signature <- Base64Url.decode(signaturePart).toRight(JwtError.Malformed("the signature is not base64url"))
-        yield Jwt(
-          header = JwtHeader(algorithm, header.string("kid"), header.string("typ"), header.strings("crit"), header),
-          claims = JwtClaims(claims),
-          signature = signature.toVector,
-          signingInput = s"$headerPart.$claimsPart",
-        )
-      case parts                                        => Left(JwtError.Malformed(s"a signed token has three parts, this one has ${parts.length}"))
+  override def toString: String = s"Jwt($header, $claims)"
+
+final class UnverifiedJwt private (
+    val header: JwtHeader,
+    val claims: JwtClaims,
+    private[jwt] val signature: Array[Byte],
+    private[jwt] val signingInput: String,
+):
+  override def toString: String = s"UnverifiedJwt($header, $claims)"
+
+object UnverifiedJwt:
+  private val Parts = 3
+
+  def parse(token: String)(using JsonCodec): Either[JwtError, UnverifiedJwt] =
+    val text   = token.trim
+    val first  = text.indexOf('.')
+    val second = text.indexOf('.', first + 1)
+
+    if first < 0 || second < 0 || text.indexOf('.', second + 1) >= 0
+    then Left(JwtError.Malformed(s"a signed token has $Parts parts, this one has ${text.count(_ == '.') + 1}"))
+    else
+      for
+        header    <- part(text.substring(0, first), "header")
+        claims    <- part(text.substring(first + 1, second), "claims")
+        algorithm <- headerText(header, "alg").flatMap(_.toRight(JwtError.Malformed("the header has no 'alg'")))
+        keyId     <- headerText(header, "kid")
+        tokenType <- headerText(header, "typ")
+        signature <- Base64Url.decodeUnpadded(text.substring(second + 1)).toRight(JwtError.Malformed("the signature is not base64url"))
+      yield new UnverifiedJwt(JwtHeader(algorithm, keyId, tokenType, header), JwtClaims(claims), signature, text.substring(0, second))
+  end parse
+
+  private def headerText(header: Json, name: String): Either[JwtError, Option[String]] =
+    header.field(name) match
+      case None                  => Right(None)
+      case Some(Json.Str(value)) => Right(Some(value))
+      case Some(_)               => Left(JwtError.Malformed(s"the header's '$name' is not a string"))
 
   private def part(encoded: String, name: String)(using codec: JsonCodec): Either[JwtError, Json] =
     for
-      text <- Base64Url.decodeText(encoded).toRight(JwtError.Malformed(s"the $name is not base64url"))
+      text <- Base64Url.decodeText(encoded).toRight(JwtError.Malformed(s"the $name is not UTF-8 in base64url"))
       json <- codec.parse(text).left.map(error => JwtError.Malformed(s"the $name is not JSON: ${error.message}"))
       _    <- json.asObject.toRight(JwtError.Malformed(s"the $name is not a JSON object"))
     yield json

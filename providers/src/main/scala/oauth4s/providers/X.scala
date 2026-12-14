@@ -27,9 +27,10 @@ object X:
     from(config(clientId, ClientAuthentication.Public))
 
   def from[F[*]](config: OAuthClientConfig)(using Effect[F], HttpClient[F], JsonCodec): Provider[F] =
-    val client = OAuthClient[F](config)
+    val client   = OAuthClient[F](config)
+    val endpoint = config.endpoints.userInfo.getOrElse(Me)
 
-    ProviderImpl.oauth(Name, client, pkce = true)(ProviderImpl.fetched(client, Me, Seq("user.fields" -> Fields))(profile))
+    ProviderImpl.oauth(Name, client, pkce = true)(ProviderImpl.fetched(client, endpoint, Seq("user.fields" -> Fields))(profile))
 
   def profile(json: Json): Either[OAuthError, UserProfile] =
     val user = json.field("data").getOrElse(json)

@@ -3,6 +3,7 @@
 [← back to the README](README.md)
 
 * [What the artifacts promise](#what-the-artifacts-promise)
+* [Upgrading from 1.0.1 to 2.0.0](#upgrading-from-101-to-200)
 * [Upgrading from 1.0.0 to 1.0.1](#upgrading-from-100-to-101)
 * [Upgrading from 0.1.1 to 1.0.0](#upgrading-from-011-to-100)
 * [What it is built and tested against](#what-it-is-built-and-tested-against)
@@ -17,8 +18,8 @@
   so nothing is waived silently. A major release has no such exceptions: its migration guide below is what the major
   version covers.
 * Deprecations get at least one minor release before removal.
-* New members of `Effect` carry default implementations, as `realTime`, `blocking` and `fromCompletableFuture` do, so
-  an instance of your own keeps working across minor releases. `HttpClient` and `JsonCodec` are one and two methods and
+* New members of `Effect` carry default implementations within a major version, as `realTime`, `blocking` and
+  `fromCompletableFuture` do, so an instance of your own keeps working across minor releases. `HttpClient` and `JsonCodec` are one and two methods and
   are not expected to grow.
 * Configuration types (`OAuthClientConfig`, `Endpoints`, `AuthorizationOptions`, `OidcConfig`, `JwtValidation`) are
   builders with a private constructor, not case classes, so adding an option is not a binary break.
@@ -37,6 +38,47 @@
   constant changes in a patch release. `config(…)` and `from(config)` are how to pin what a release would otherwise
   move.
 * Everything under an `internal` package is not API, whatever its visibility in the bytecode.
+
+## Upgrading from 1.0.1 to 2.0.0
+
+A major release: MiMa is not asked about `1.x`. A service that signs users in with a provider and catches
+`OAuth4sException` compiles as it is. What can need a change:
+
+| `1.0.1` | `2.0.0` |
+| --- | --- |
+| `provider.profile(tokens)` | `provider.profile(tokens, identity)`, with the `login.identity` you stored |
+| `oidc.userInfo(accessToken)` | `oidc.userInfo(tokens)`, or `oidc.userInfo(tokens.response, subject)` |
+| `oidc.verify(idToken, flow.nonce)`, `oidc.verify(idToken)` | `oidc.verify(idToken, nonce)`, `oidc.verifyWithoutNonce(idToken)` |
+| `tokens.user.subject: Option[String]` | `tokens.user.subject: String`, also `tokens.subject` and `tokens.identity` |
+| `source.invalidate` | `source.invalidate(token)`, with the token that was refused |
+| `Microsoft.Common`, `Microsoft.Organizations`, `Microsoft.Consumers` | `Microsoft.Tenant.Common`, … |
+| `Microsoft(id, secret, "a tenant id")` | `Microsoft.Tenant.parse(id)`, or `Microsoft.Tenant.named(domain)` for a domain |
+| `Jwt.parse(text)` | `UnverifiedJwt.parse(text)`; a `Jwt` comes from `JwtVerifier` only |
+| `DeviceAuthorization(deviceCode, userCode, uri, issuedAt)` | `DeviceAuthorization(deviceCode, userCode, uri, expiresIn, issuedAt)` |
+| `OAuthError.StateMismatch(_, _)` in a pattern | `OAuthError.StateMismatch` |
+| `OAuthError.IssuerMismatch(expected, received)` | `received` is an `Option[String]` |
+| `error.message` with the server's description in it | `error.details`; `message` is safe to log and no longer has it |
+| `s"$token"`, `s"$state"`, `s"$secret"` | `token.value`, …: interpolation prints a mask now |
+| `Scope.parse("a,b")` | `Scope.parse("a,b", ",")`; without a separator only whitespace divides |
+| an `Effect` of your own | needs `background`: start the effect, return at once, call `done` exactly once however it ends |
+| a `JwksSource`, `TokenSource` or `Provider` of your own | the changed signatures above |
+
+What behaves differently without a change in the code:
+
+- **A flow is checked more strictly.** `complete` refuses a callback with a doubled parameter, checks `state` before it
+  believes an `error`, and requires `iss` from a server whose metadata announces it. An OpenID Connect flow without a
+  nonce, and a flow that another provider started, are refused. A flow stored by 1.0.1 does not say which provider
+  started it and is finished as before, so a sign-in under way during the deployment goes through.
+- **An ID token needs `sub` and `iat`**, and may not name an audience other than this client unless
+  `OidcConfig.trustingAudiences` has it. RSA keys under 2048 bits are refused.
+- **Extra parameters replace, they do not add.** `withParameter(name, value)` twice keeps the second value; a parameter the
+  client sets itself is refused.
+- **`RedirectUri` and `Issuer` are checked when they are made**, like `Endpoint`: an address without a scheme or with a
+  fragment throws.
+- **HTTP is bounded.** No redirects, thirty seconds, one mebibyte. `JdkHttpClient.from` refuses a client that follows
+  redirects.
+- **Store tokens as before.** Documents written by 1.0.1 are read by 2.0.0. New ones keep fractions of a second.
+- **Accounts stored under `profile.id` stay valid.** It is the subject of `login.identity`.
 
 ## Upgrading from 1.0.0 to 1.0.1
 
@@ -61,7 +103,8 @@ A major release: MiMa is not asked about `0.1.x`. The source changes are mechani
 Nothing else changes for calling code: every field is still a `val` of the same name and type, and `fromJson` reads
 what it read. `JdkHttpClient` now sends with `sendAsync`, so on cats-effect, ZIO and Kyo a request in flight holds no
 thread; an `Effect` of your own keeps working through the default `fromCompletableFuture`, which waits in `blocking`.
-`toString` of `AuthorizationFlow` no longer prints the PKCE verifier and the state.
+`toString` of `AuthorizationFlow` no longer prints the PKCE verifier. It still prints the `url`, and the state is in it;
+2.0.0 leaves both out.
 
 ## What it is built and tested against
 
@@ -89,14 +132,15 @@ registered and none is required beyond the JDK's own.
 | Specification | What is implemented | What is not |
 | --- | --- | --- |
 | [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749), OAuth 2.0 | the authorization code, client credentials and refresh grants; `client_secret_basic`, `client_secret_post` and public clients; error responses | the implicit and password grants, on purpose |
-| [OAuth 2.1](https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/) (draft) | PKCE by default, exact redirect URI, no implicit, no password; what the client does when nothing is switched off | sender-constrained refresh tokens are the server's business |
+| [OAuth 2.1](https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/) (draft) | the parts that concern a client: PKCE by default, exact redirect URI, no implicit, no password. `redirect_uri` is still sent with the code, as OAuth 2.0 requires. Providers that cannot do PKCE run without it | sender-constrained refresh tokens are the server's business |
 | [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636), PKCE | `S256` and `plain`, verifier generation and validation | |
 | [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750), bearer tokens | the `Authorization: Bearer` header on `resource` and UserInfo | the form and query parameter forms |
 | [RFC 7009](https://www.rfc-editor.org/rfc/rfc7009), revocation | both token types, with the hint | |
 | [RFC 7662](https://www.rfc-editor.org/rfc/rfc7662), introspection | the JSON response | the signed JWT response of RFC 9701 |
 | [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414), server metadata | discovery with the issuer check; the endpoints and the capability lists | signed metadata |
 | [RFC 8628](https://www.rfc-editor.org/rfc/rfc8628), device grant | the request, polling, `slow_down`, expiry | |
-| [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207), issuer identification | `iss` on the callback compared with the configured issuer | |
+| [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068), JWT access tokens | `JwtValidation.accessToken`: the type, the issuer, the audience and the required claims | the `acr` and `amr` claims are yours to read |
+| [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207), issuer identification | `iss` on the callback compared with the configured issuer, and required when the metadata announces it | |
 | [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693), token exchange | through `requestToken`; the grant type is named | a typed request |
 | [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) | the code flow, ID token validation (§3.1.3.7) including `azp`, `nonce` and `at_hash`, UserInfo | the implicit and hybrid flows, `claims` and `request` parameters, encrypted or signed UserInfo, `max_age` and `acr` checks |
 | [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html) | the provider configuration document | WebFinger |

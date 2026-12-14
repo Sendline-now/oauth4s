@@ -23,6 +23,9 @@ final class TokenResponse private (
 
   def isExpired(now: Instant): Boolean = expiresAt.exists(expiry => !expiry.isAfter(now))
 
+  def bearer: Either[OAuthError, AccessToken] =
+    Either.cond(tokenType == TokenType.Bearer, accessToken, OAuthError.UnsupportedTokenType(tokenType))
+
   def withAccessToken(value: AccessToken): TokenResponse = copy(accessToken = value)
 
   def withTokenType(value: TokenType): TokenResponse = copy(tokenType = value)
@@ -39,18 +42,24 @@ final class TokenResponse private (
 
   def withRaw(value: Json): TokenResponse = copy(raw = value)
 
-  def toJson: Json =
-    Json.Obj(
+  def toJson: Json = toJsonWith()
+
+  def toJsonWith(extras: String*): Json =
+    val standard =
       Vector(
         Some("access_token" -> Json.str(accessToken.value)),
         Some("token_type"   -> Json.str(tokenType.value)),
-        expiresIn.map(lifetime => "expires_in" -> Json.num(lifetime.toSeconds)),
+        expiresIn.map(lifetime => "expires_in" -> Fields.decimal(lifetime)),
         refreshToken.map(token => "refresh_token" -> Json.str(token.value)),
         scope.map(granted => "scope" -> Json.str(granted.render)),
         idToken.map(token => "id_token" -> Json.str(token.value)),
-        Some("issued_at"    -> Json.num(issuedAt.getEpochSecond)),
+        Some("issued_at"    -> Fields.decimal(issuedAt)),
       ).flatten
-    )
+
+    val known = standard.map(_._1)
+
+    Json.Obj(standard ++ extras.distinct.filterNot(known.contains).flatMap(name => raw.field(name).map(name -> _)))
+  end toJsonWith
 
   override def equals(other: Any): Boolean =
     other match
@@ -99,20 +108,24 @@ object TokenResponse:
       raw = Json.empty,
     )
 
-  def fromJson(json: Json, issuedAt: Instant): Either[OAuthError, TokenResponse] =
+  def fromJson(json: Json, issuedAt: Instant, scopeSeparator: String = Scope.Separator): Either[OAuthError, TokenResponse] =
     for
-      accessToken <- Fields.required(json, "access_token")
-      expiresIn   <- Fields.seconds(json, "expires_in")
+      accessToken  <- Fields.required(json, "access_token")
+      tokenType    <- Fields.text(json, "token_type")
+      expiresIn    <- Fields.seconds(json, "expires_in")
+      refreshToken <- Fields.text(json, "refresh_token")
+      scope        <- Fields.scope(json, scopeSeparator)
+      idToken      <- Fields.text(json, "id_token")
     yield new TokenResponse(
       accessToken = AccessToken(accessToken),
-      tokenType = json.string("token_type").fold(TokenType.Bearer)(TokenType.parse),
+      tokenType = tokenType.fold(TokenType.Bearer)(TokenType.parse),
       expiresIn = expiresIn,
-      refreshToken = Fields.optional(json, "refresh_token").map(RefreshToken(_)),
-      scope = Fields.optional(json, "scope").map(Scope.parse),
-      idToken = Fields.optional(json, "id_token").map(IdToken(_)),
+      refreshToken = refreshToken.map(RefreshToken(_)),
+      scope = scope,
+      idToken = idToken.map(IdToken(_)),
       issuedAt = issuedAt,
       raw = json,
     )
 
   def fromJson(json: Json): Either[OAuthError, TokenResponse] =
-    Fields.instant(json, "issued_at").toRight(OAuthError.MissingField("issued_at")).flatMap(fromJson(json, _))
+    Fields.instant(json, "issued_at").flatMap(_.toRight(OAuthError.MissingField("issued_at"))).flatMap(fromJson(json, _))
