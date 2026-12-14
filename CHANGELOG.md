@@ -150,6 +150,7 @@ The first release.
   the recipes, and runs the recipes; examples for cats-effect, ZIO, `Try` and the providers; JMH benchmarks of parsing
   and ID token verification.
 
+[2.0.0]: https://github.com/sendline-now/oauth4s/releases/tag/v2.0.0
 [1.0.1]: https://github.com/sendline-now/oauth4s/releases/tag/v1.0.1
 [1.0.0]: https://github.com/sendline-now/oauth4s/releases/tag/v1.0.0
 [0.1.1]: https://github.com/sendline-now/oauth4s/releases/tag/v0.1.1
