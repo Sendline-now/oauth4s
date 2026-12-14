@@ -11,7 +11,9 @@ object Scope:
 
   def of(tokens: String*): Scope = tokens.iterator.map(_.trim).filter(_.nonEmpty).toVector.distinct
 
-  def parse(raw: String): Scope = of(raw.split("[\\s,]+")*)
+  def parse(raw: String): Scope = of(raw.split("\\s+")*)
+
+  def parse(raw: String, separator: String): Scope = of(raw.replace(separator, Separator).split("\\s+")*)
 
   extension (scope: Scope)
     inline def values: Vector[String]     = scope

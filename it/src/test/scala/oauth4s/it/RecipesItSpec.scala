@@ -2,6 +2,7 @@ package oauth4s.it
 
 import java.time.Instant
 
+import cats.syntax.all.*
 import cats.effect.{IO, Ref}
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.wordspec.AnyWordSpec
@@ -9,16 +10,15 @@ import org.scalatest.matchers.should.Matchers
 
 import oauth4s.*
 import oauth4s.json.Json
-import oauth4s.oidc.OidcClient
 import oauth4s.providers.Provider
 import oauth4s.http.jdk.JdkHttpClient
 import oauth4s.http.{HttpClient, HttpResponse}
-import oauth4s.jwt.{JwksSource, JwtValidation}
-import oauth4s.it.docs.recipes.guard.Guard
 import oauth4s.it.docs.recipes.signin.SignIn
 import oauth4s.it.docs.recipes.fresh.withToken
 import oauth4s.it.docs.recipes.sessions.Sessions
+import oauth4s.oidc.{Identity, OidcClient}
 import oauth4s.it.docs.testing.{EndToEnd, Scripted}
+import oauth4s.it.docs.recipes.guard.{Guard, Refusal}
 import oauth4s.testkit.{FakeAuthorizationServer, StubHttpClient, TestIssuer}
 
 import cats.effect.unsafe.implicits.global
@@ -37,32 +37,38 @@ final class RecipesItSpec extends AnyWordSpec, Matchers, BeforeAndAfterAll:
 
   "the testing examples" should {
     "show the form a scripted client was asked with, and sign a user in against the fake server" in {
-      (Scripted.asked.unsafeRunSync(), EndToEnd(server).signIn.unsafeRunSync().user.subject) shouldBe (
+      (Scripted.asked.unsafeRunSync(), EndToEnd(server).signIn.unsafeRunSync().subject) shouldBe (
         Map("grant_type" -> "client_credentials", "scope" -> "read", "client_id" -> "client-1"),
-        Some("user-1"),
+        "user-1",
       )
     }
   }
 
   "the sign-in recipe" should {
-    "finish the flow a callback belongs to, once, and refuse a callback nothing is waiting for" in {
+    "finish a flow only in the browser it was started in, and bring the user back to where they were" in {
       val program =
         for
-          oidc    <- OidcClient.discover[IO](server.issuer, server.clientId, ClientAuthentication.SecretBasic(server.clientSecret))
-          signIn  <- SignIn.of(Provider.oidc("example", oidc), redirect)
-          url     <- signIn.begin
-          landed   = AuthorizationCallback.fromUrl(server.approve(url))
-          login   <- signIn.finish(landed)
-          replay  <- signIn.finish(landed).attempt
-          unknown <- signIn.finish(AuthorizationCallback.fromUrl(s"${redirect.value}?code=abc&state=forged")).attempt
-        yield (login.profile.provider, login.profile.id, login.profile.email, replay.left.map(_.getMessage), unknown.isLeft)
+          key               <- FlowSeal.generateKey[IO]
+          oidc              <- OidcClient.discover[IO](server.issuer, server.clientId, ClientAuthentication.SecretBasic(server.clientSecret))
+          signIn             = SignIn(Provider.oidc("example", oidc), redirect, FlowSeal(key))
+          (url, cookie)     <- signIn.begin("/settings")
+          (_, other)        <- signIn.begin("/")
+          landed             = AuthorizationCallback.fromUrl(server.approve(url))
+          stranger          <- signIn.finish(Some(other), landed).attempt
+          stateless         <- signIn.finish(None, landed).attempt
+          forged            <- signIn.finish(Some(cookie.reverse), landed).attempt
+          (login, returned) <- signIn.finish(Some(cookie), landed)
+        yield (login.identity, login.profile.email, returned, List(stranger, stateless, forged).map(_.left.map(_.getMessage)))
 
       program.unsafeRunSync() shouldBe (
-        "example",
-        "user-1",
+        Identity(server.issuer.value, "user-1"),
         Some("user@example.com"),
-        Left("no sign-in is waiting for this callback"),
-        true,
+        "/settings",
+        List(
+          Left("the callback does not carry the state this flow was started with"),
+          Left("no sign-in was started in this browser"),
+          Left("the stored flow cannot be used: it was not sealed with this key, or it was changed since"),
+        ),
       )
     }
   }
@@ -83,49 +89,53 @@ final class RecipesItSpec extends AnyWordSpec, Matchers, BeforeAndAfterAll:
   }
 
   "the guard recipe" should {
-    "let a token through that is signed by the issuer and granted the scope, and say why another is refused" in {
+    "let an access token through that is granted the scope, and tell a bad token from a missing scope and from missing keys" in {
+      val api    = "https://api.example.com"
+      val app    = ClientId("client-1")
       val issuer = TestIssuer(Issuer("https://auth.example.com"))
       val stub   = StubHttpClient.routes[IO]("https://auth.example.com/jwks" -> HttpResponse.json(issuer.jwksJson.render))
-      val guard  = Guard(
-        JwksSource.remote[IO](Endpoint("https://auth.example.com/jwks"))(using summon, stub),
-        JwtValidation.of("https://auth.example.com", "https://api.example.com")
-      )
-      val token  = issuer.idToken(ClientId("https://api.example.com"), "user-1", Instant.now(), "scope" -> Json.str("invoices:read")).value
-      val other  = TestIssuer(Issuer("https://auth.example.com")).idToken(ClientId("https://api.example.com"), "user-1", Instant.now()).value
+      val guard  = Guard.of("https://auth.example.com", api, Endpoint("https://auth.example.com/jwks"))(using stub)
+      val blind  = Guard.of("https://auth.example.com", api, Endpoint("https://auth.example.com/gone"))(using stub)
+      val scope  = "scope" -> Json.str("invoices:read")
+      val token  = issuer.accessToken(api, app, "user-1", Instant.now(), scope).value
+      val forged = TestIssuer(Issuer("https://auth.example.com")).accessToken(api, app, "user-1", Instant.now(), scope).value
+      val id     = issuer.idToken(ClientId(api), "user-1", Instant.now(), scope, "client_id" -> Json.str("client-1"), "jti" -> Json.str("1")).value
 
       val program =
         for
           allowed <- guard.allow(Some(s"Bearer $token"), "invoices:read")
           narrow  <- guard.allow(Some(s"Bearer $token"), "invoices:write")
-          forged  <- guard.allow(Some(s"Bearer $other"), "invoices:read")
-          missing <- guard.allow(None, "invoices:read")
-        yield (allowed.map(_.claims.subject), narrow, forged, missing)
+          others  <- List(Some(s"Bearer $forged"), Some(s"Bearer $id"), None).traverse(guard.allow(_, "invoices:read"))
+          keyless <- blind.allow(Some(s"Bearer $token"), "invoices:read")
+        yield (allowed.map(_.claims.subject), narrow, others.map(_.left.map(_.status)), keyless.left.map(_.status))
 
       program.unsafeRunSync() shouldBe (
         Right(Some("user-1")),
-        Left("the token was not granted invoices:write"),
-        Left("the signature does not verify"),
-        Left("the request carries no bearer token"),
+        Left(Refusal.InsufficientScope("invoices:write")),
+        List(Left(401), Left(401), Left(401)),
+        Left(503),
       )
     }
   }
 
   "the sessions recipe" should {
-    "serve the stored token while it is valid, and store the refreshed one when it is not" in {
+    "serve the stored token while it is valid, and renew it once for everyone who asks when it is not" in {
       val program =
         for
-          store   <- Ref.of[IO, Map[String, String]](Map.empty)
-          sessions = Sessions(oauth, user => store.get.map(_.get(user)), (user, text) => store.update(_ + (user -> text)))
-          flow    <- oauth.authorize(redirect, AuthorizationOptions.scoped("read"))
-          tokens  <- oauth.complete(flow, AuthorizationCallback.fromUrl(server.approve(flow.url)))
-          _       <- sessions.signedIn("ann", tokens)
-          same    <- sessions.accessToken("ann")
-          _       <- sessions.signedIn("ann", tokens.withIssuedAt(tokens.issuedAt.minusSeconds(7200)))
-          renewed <- sessions.accessToken("ann")
-          again   <- sessions.accessToken("ann")
-          nobody  <- sessions.accessToken("bob")
-        yield (same.contains(tokens.accessToken), renewed.exists(_ != tokens.accessToken), again == renewed, nobody)
+          store    <- Ref.of[IO, Map[String, String]](Map.empty)
+          saves    <- Ref.of[IO, Int](0)
+          sessions <- Sessions.of(oauth, user => store.get.map(_.get(user)), (user, text) => saves.update(_ + 1) >> store.update(_ + (user -> text)))
+          flow     <- oauth.authorize(redirect, AuthorizationOptions.scoped("read"))
+          tokens   <- oauth.complete(flow, AuthorizationCallback.fromUrl(server.approve(flow.url)))
+          _        <- sessions.signedIn("ann", tokens)
+          same     <- sessions.accessToken("ann")
+          _        <- sessions.signedIn("ann", tokens.withIssuedAt(tokens.issuedAt.minusSeconds(7200)))
+          renewed  <- List.fill(8)("ann").parTraverse(sessions.accessToken)
+          again    <- sessions.accessToken("ann")
+          nobody   <- sessions.accessToken("bob")
+          saved    <- saves.get
+        yield (same.contains(tokens.accessToken), renewed.distinct.size, renewed.head.exists(_ != tokens.accessToken), again == renewed.head, nobody, saved)
 
-      program.unsafeRunSync() shouldBe (true, true, true, None)
+      program.unsafeRunSync() shouldBe (true, 1, true, true, None, 3)
     }
   }

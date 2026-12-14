@@ -54,7 +54,7 @@ final class Introspection private (
   override def hashCode: Int = fields.hashCode
 
   override def toString: String =
-    s"Introspection(active = $active, scope = ${scope.map(_.render)}, clientId = ${clientId.map(_.value)}, subject = $subject, expiresAt = $expiresAt)"
+    s"Introspection(active = $active, scope = ${scope.map(_.render)}, clientId = ${clientId.map(_.value)}, expiresAt = $expiresAt)"
 
   private def fields: Vector[Any] =
     Vector[Any](active, scope, clientId, username, tokenType, expiresAt, issuedAt, notBefore, subject, audience, issuer, tokenId, raw)
@@ -110,20 +110,24 @@ object Introspection:
     )
 
   def fromJson(json: Json): Either[OAuthError, Introspection] =
-    json.boolean("active").toRight(OAuthError.MissingField("active")).map { active =>
-      new Introspection(
-        active = active,
-        scope = Fields.optional(json, "scope").map(Scope.parse),
-        clientId = Fields.optional(json, "client_id").map(ClientId(_)),
-        username = Fields.optional(json, "username"),
-        tokenType = Fields.optional(json, "token_type").map(TokenType.parse),
-        expiresAt = Fields.instant(json, "exp"),
-        issuedAt = Fields.instant(json, "iat"),
-        notBefore = Fields.instant(json, "nbf"),
-        subject = Fields.optional(json, "sub"),
-        audience = Fields.stringOrStrings(json, "aud"),
-        issuer = Fields.optional(json, "iss"),
-        tokenId = Fields.optional(json, "jti"),
-        raw = json,
-      )
-    }
+    for
+      active    <- json.boolean("active").toRight(OAuthError.MissingField("active"))
+      scope     <- Fields.scope(json, Scope.Separator)
+      expiresAt <- Fields.instant(json, "exp")
+      issuedAt  <- Fields.instant(json, "iat")
+      notBefore <- Fields.instant(json, "nbf")
+    yield new Introspection(
+      active = active,
+      scope = scope,
+      clientId = Fields.optional(json, "client_id").map(ClientId(_)),
+      username = Fields.optional(json, "username"),
+      tokenType = Fields.optional(json, "token_type").map(TokenType.parse),
+      expiresAt = expiresAt,
+      issuedAt = issuedAt,
+      notBefore = notBefore,
+      subject = Fields.optional(json, "sub"),
+      audience = Fields.stringOrStrings(json, "aud"),
+      issuer = Fields.optional(json, "iss"),
+      tokenId = Fields.optional(json, "jti"),
+      raw = json,
+    )

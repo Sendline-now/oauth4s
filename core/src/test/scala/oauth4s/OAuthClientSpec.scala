@@ -107,17 +107,33 @@ final class OAuthClientSpec extends AnyWordSpec, Matchers:
       (
         completed("code=abc&state=forged"),
         completed("code=abc"),
+        completed("error=access_denied&state=forged"),
         completed(s"error=access_denied&error_description=no+thanks&state=${flow.state.value}"),
         completed(s"code=abc&state=${flow.state.value}&iss=https%3A%2F%2Fevil.example.com"),
         completed(s"state=${flow.state.value}"),
         http.requests.size,
       ) shouldBe (
-        OAuthError.StateMismatch(flow.state, Some(State("forged"))),
-        OAuthError.StateMismatch(flow.state, None),
+        OAuthError.StateMismatch,
+        OAuthError.StateMismatch,
+        OAuthError.StateMismatch,
         OAuthError.Rejected(ErrorCode.AccessDenied, Some("no thanks"), None),
-        OAuthError.IssuerMismatch(Fixtures.Issuer, "https://evil.example.com"),
+        OAuthError.IssuerMismatch(Fixtures.Issuer, Some("https://evil.example.com")),
         OAuthError.MissingField("code"),
         0,
+      )
+    }
+
+    "insist on the issuer parameter once the server is known to send it" in {
+      val http   = RecordingHttp.routes(Fixtures.Token.value -> TokenReply)
+      val client = clientOf(http, Config.withRequiredIssuer(Fixtures.Issuer))
+      val flow   = client.authorize(Redirect).get
+
+      def completed(extra: String) = client.complete(flow, AuthorizationCallback.fromUrl(s"${Redirect.value}?code=abc&state=${flow.state.value}$extra"))
+
+      (errorOf(completed("")), http.requests.size, completed("&iss=https%3A%2F%2Fauth.example.com").isSuccess) shouldBe (
+        OAuthError.IssuerMismatch(Fixtures.Issuer, None),
+        0,
+        true,
       )
     }
 
@@ -158,6 +174,32 @@ final class OAuthClientSpec extends AnyWordSpec, Matchers:
       clientOf(http, config).clientCredentials().get
 
       http.last.header("Authorization") shouldBe Some(s"Basic ${Base64.getEncoder.encodeToString("id+with+space:p%40ss%3Aword".getBytes)}")
+    }
+
+    "send every value of a repeated parameter, let the call win over the configuration, and keep its own parameters to itself" in {
+      val http   = RecordingHttp.routes(Fixtures.Token.value -> TokenReply)
+      val client = clientOf(http, Config.withTokenParameter("audience", "default").withTokenParameter("tenant", "t-1"))
+      val sent   = List("resource" -> "https://a.example.com", "resource" -> "https://b.example.com", "audience" -> "api")
+
+      client.clientCredentials(parameters = sent).get
+
+      (
+        http.lastFields,
+        errorOf(client.requestToken(GrantType.TokenExchange, List("grant_type" -> "password"))),
+        errorOf(client.refresh(RefreshToken("refresh-1"), parameters = List("client_id" -> "other"))),
+        errorOf(client.exchangeCode(AuthorizationCode("abc"), Redirect, parameters = List("code_verifier" -> "x"))),
+        intercept[IllegalArgumentException](Config.withAuthorizationParameter("state", "fixed")).getMessage,
+        intercept[IllegalArgumentException](AuthorizationOptions.default.withParameter("code_challenge", "x")).getMessage.take(36),
+        http.requests.size,
+      ) shouldBe (
+        Vector("grant_type" -> "client_credentials", "tenant" -> "t-1") ++ sent,
+        OAuthError.ReservedParameter("grant_type"),
+        OAuthError.ReservedParameter("client_id"),
+        OAuthError.ReservedParameter("code_verifier"),
+        "requirement failed: 'state' is set by the client itself and cannot be given as an extra parameter",
+        "requirement failed: 'code_challenge'",
+        1,
+      )
     }
 
     "refresh with the refresh token and no scope unless one is asked for" in {
@@ -229,6 +271,56 @@ final class OAuthClientSpec extends AnyWordSpec, Matchers:
       (error.error, error.getCause) shouldBe (OAuthError.Transport(cause), cause)
     }
 
+    "answer a time no clock can hold, or a field of the wrong type, with a value instead of an exception" in {
+      def read(json: String) = errorOf(clientOf(RecordingHttp.sequence(HttpResponse.json(json))).clientCredentials())
+
+      val restored = TokenResponse.fromJson(Json.obj("access_token" -> Json.str("a"), "issued_at" -> Json.num(Long.MaxValue)))
+
+      (
+        read("""{"access_token":"a","expires_in":1e300}"""),
+        read("""{"access_token":"a","expires_in":"1e99999999"}"""),
+        read("""{"access_token":"a","expires_in":-1}"""),
+        read("""{"access_token":"a","refresh_token":7}"""),
+        restored,
+      ) shouldBe (
+        OAuthError.MalformedResponse("'expires_in' is not a non-negative number of seconds"),
+        OAuthError.MalformedResponse("'expires_in' is not a non-negative number of seconds"),
+        OAuthError.MalformedResponse("'expires_in' is not a non-negative number of seconds"),
+        OAuthError.MalformedResponse("'refresh_token' is not a string"),
+        Left(OAuthError.MalformedResponse("'issued_at' is not a point in time")),
+      )
+    }
+
+    "come back from storage to the millisecond, with the fields of the provider that were asked to be kept" in {
+      val json     = Json.obj("access_token" -> Json.str("a"), "expires_in" -> Json.num(BigDecimal("1.5")), "scope" -> Json.str("a,b"), "device_id" -> Json.str("dev-7"))
+      val token    = TokenResponse.fromJson(json, ManualTime.Start.plusMillis(600)).toOption.get
+      val restored = TokenResponse.fromJson(JsonCodec.native.parse(token.toJsonWith("device_id", "absent").render).toOption.get).toOption.get
+
+      (
+        token.toJson.render,
+        restored.expiresAt,
+        restored.scope.map(_.values),
+        restored.raw.string("device_id"),
+        restored.withRaw(Json.Null) == token.withRaw(Json.Null),
+      ) shouldBe (
+        """{"access_token":"a","token_type":"Bearer","expires_in":1.5,"scope":"a,b","issued_at":1767225600.6}""",
+        Some(ManualTime.Start.plusMillis(2100)),
+        Some(Vector("a,b")),
+        Some("dev-7"),
+        true,
+      )
+    }
+
+    "hand its token out as a bearer only when the server said it is one" in {
+      def typed(name: String) = TokenResponse(AccessToken("a"), ManualTime.Start).withTokenType(TokenType.parse(name)).bearer
+
+      (typed("bearer"), typed("DPoP"), typed("mac").left.map(_.message)) shouldBe (
+        Right(AccessToken("a")),
+        Left(OAuthError.UnsupportedTokenType(TokenType.DPoP)),
+        Left("the access token is of type 'mac' and cannot be sent as a bearer token"),
+      )
+    }
+
     "not print tokens or secrets from toString" in {
       val token = clientOf(RecordingHttp.sequence(TokenReply)).clientCredentials().get
 
@@ -258,6 +350,24 @@ final class OAuthClientSpec extends AnyWordSpec, Matchers:
         "access-1",
         Vector[FiniteDuration](5.seconds, 10.seconds, 10.seconds),
         Map("grant_type" -> "urn:ietf:params:oauth:grant-type:device_code", "device_code" -> "dev-1"),
+      )
+    }
+
+    "not ask for a device code that has already run out, and refuse a device answer that does not say when it does" in {
+      val time    = ManualTime()
+      val device  = HttpResponse.json("""{"device_code":"dev-1","user_code":"A","verification_uri":"https://auth.example.com/activate","expires_in":12}""")
+      val endless = HttpResponse.json("""{"device_code":"dev-1","user_code":"A","verification_uri":"https://auth.example.com/activate"}""")
+      val http    = RecordingHttp.sequence(device, endless, TokenReply)
+      val client  = clientOf(http, time = time)
+      val grant   = client.deviceAuthorization().get
+      val missing = errorOf(client.deviceAuthorization())
+
+      time.advance(12.seconds)
+
+      (missing, errorOf(client.awaitDevice(grant)), http.requests.size) shouldBe (
+        OAuthError.MissingField("expires_in"),
+        OAuthError.Rejected(ErrorCode.ExpiredToken, Some("the device code expired before the user approved it"), None),
+        2,
       )
     }
 

@@ -26,12 +26,13 @@ object VkId:
   def apply[F[*]](clientId: ClientId)(using Effect[F], HttpClient[F], JsonCodec): Provider[F] = from(config(clientId))
 
   def from[F[*]](config: OAuthClientConfig)(using F: Effect[F], http: HttpClient[F], codec: JsonCodec): Provider[F] =
-    val client = OAuthClient[F](config)
+    val client   = OAuthClient[F](config)
+    val endpoint = config.endpoints.userInfo.getOrElse(UserInfo)
 
     ProviderImpl.oauth(Name, client, pkce = true) { tokens =>
       val form = Seq("client_id" -> config.clientId.value, "access_token" -> tokens.accessToken.value)
 
-      F.flatMap(Requests.postJson(UserInfo.value, form, HttpHeaders.empty))(json => Requests.lift(profile(json)))
+      F.flatMap(Requests.postJson(endpoint.value, form, HttpHeaders.empty))(json => Requests.lift(profile(json)))
     }
 
   def refresh[F[*]](provider: Provider[F], token: RefreshToken, deviceId: String, state: State): F[TokenResponse] =

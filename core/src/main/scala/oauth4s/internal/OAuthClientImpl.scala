@@ -24,27 +24,26 @@ private[oauth4s] final class OAuthClientImpl[F[*]](
         F.delay {
           val state    = State(Secrets.token(Secrets.StateBytes))
           val nonce    = Option.when(options.nonce)(Nonce(Secrets.token(Secrets.NonceBytes)))
-          val verifier = options.pkce.map(_ => CodeVerifier.parse(Secrets.token(Secrets.VerifierBytes)).toOption.get)
-          val scope    = options.scope.orElse(config.scope)
+          val verifier = options.pkce.map(_ => CodeVerifier.random())
 
           val parameters =
             Vector("response_type" -> "code", "client_id" -> config.clientId.value, "redirect_uri" -> redirectUri.value, "state" -> state.value) ++
-              Option.when(scope.nonEmpty)("scope" -> scope.render(config.scopeSeparator)) ++
+              scopeParameter(options.scope.orElse(config.scope)) ++
               nonce.map(value => "nonce" -> value.value) ++
               pkceParameters(verifier, options.pkce) ++
-              config.authorizationParameters ++
-              options.parameters
+              Parameters.overridden(config.authorizationParameters, options.parameters)
 
-          AuthorizationFlow(Urls.withQuery(endpoint.value, Urls.merge(parameters)), state, redirectUri).withVerifier(verifier).withNonce(nonce)
+          AuthorizationFlow(Urls.withQuery(endpoint.value, parameters), state, redirectUri).withVerifier(verifier).withNonce(nonce)
         }
   end authorize
 
   def complete(flow: AuthorizationFlow, callback: AuthorizationCallback): F[TokenResponse] =
     val code =
       for
-        _    <- callback.error.toLeft(())
-        _    <- Either.cond(callback.state.contains(flow.state), (), OAuthError.StateMismatch(flow.state, callback.state))
+        _    <- callback.validated
+        _    <- Either.cond(callback.state.exists(received => Secrets.same(flow.state.value, received.value)), (), OAuthError.StateMismatch)
         _    <- issuerOf(callback)
+        _    <- callback.error.toLeft(())
         code <- callback.code.toRight(OAuthError.MissingField("code"))
       yield code
 
@@ -54,19 +53,25 @@ private[oauth4s] final class OAuthClientImpl[F[*]](
   end complete
 
   def exchangeCode(code: AuthorizationCode, redirectUri: RedirectUri, verifier: Option[CodeVerifier], parameters: Seq[(String, String)]): F[TokenResponse] =
-    requestToken(
-      GrantType.AuthorizationCode,
-      Vector("code" -> code.value, "redirect_uri" -> redirectUri.value) ++ verifier.map(value => "code_verifier" -> value.value) ++ parameters,
-    )
+    val known = Vector("code" -> code.value, "redirect_uri" -> redirectUri.value) ++ verifier.map(value => "code_verifier" -> value.value)
 
-  def clientCredentials(scope: Scope): F[TokenResponse] =
-    requestToken(GrantType.ClientCredentials, scopeParameter(scope.orElse(config.scope)))
+    F.flatMap(Requests.lift(Parameters.free(parameters, Parameters.Token)))(extra => requestToken(GrantType.AuthorizationCode, known ++ extra))
+  end exchangeCode
+
+  def clientCredentials(scope: Scope, parameters: Seq[(String, String)]): F[TokenResponse] =
+    F.flatMap(Requests.lift(Parameters.free(parameters, Parameters.Token + "scope"))) { extra =>
+      requestToken(GrantType.ClientCredentials, scopeParameter(scope.orElse(config.scope)) ++ extra)
+    }
 
   def refresh(token: RefreshToken, scope: Scope, parameters: Seq[(String, String)]): F[TokenResponse] =
-    requestToken(GrantType.RefreshToken, Vector("refresh_token" -> token.value) ++ scopeParameter(scope) ++ parameters)
+    F.flatMap(Requests.lift(Parameters.free(parameters, Parameters.Token + "scope"))) { extra =>
+      requestToken(GrantType.RefreshToken, Vector("refresh_token" -> token.value) ++ scopeParameter(scope) ++ extra)
+    }
 
   def requestToken(grant: GrantType, parameters: Seq[(String, String)]): F[TokenResponse] =
-    F.flatMap(attemptToken(grant, parameters))(Requests.lift)
+    F.flatMap(Requests.lift(Parameters.free(parameters, Parameters.Credentials + "grant_type"))) { chosen =>
+      F.flatMap(attemptToken(grant, chosen))(Requests.lift)
+    }
 
   def deviceAuthorization(scope: Scope): F[DeviceAuthorization] =
     config.endpoints.deviceAuthorization match
@@ -104,32 +109,35 @@ private[oauth4s] final class OAuthClientImpl[F[*]](
         }
 
   private def poll(authorization: DeviceAuthorization, interval: FiniteDuration): F[TokenResponse] =
-    val parameters = Vector("device_code" -> authorization.deviceCode.value)
-
-    F.flatMap(attemptToken(GrantType.DeviceCode, parameters)) {
-      case Right(token)                                                    => F.pure(token)
-      case Left(OAuthError.Rejected(ErrorCode.AuthorizationPending, _, _)) => pollAgain(authorization, interval)
-      case Left(OAuthError.Rejected(ErrorCode.SlowDown, _, _))             => pollAgain(authorization, interval.plus(OAuthClientImpl.SlowDown))
-      case Left(error)                                                     => Requests.fail(error)
+    F.flatMap(F.realTime) { now =>
+      if now.isBefore(authorization.expiresAt)
+      then
+        F.flatMap(attemptToken(GrantType.DeviceCode, Vector("device_code" -> authorization.deviceCode.value))) {
+          case Right(token)                                                    => F.pure(token)
+          case Left(OAuthError.Rejected(ErrorCode.AuthorizationPending, _, _)) => pollAgain(authorization, interval)
+          case Left(OAuthError.Rejected(ErrorCode.SlowDown, _, _))             => pollAgain(authorization, interval.plus(OAuthClientImpl.SlowDown))
+          case Left(error)                                                     => Requests.fail(error)
+        }
+      else Requests.fail(OAuthClientImpl.DeviceExpired)
     }
 
   private def pollAgain(authorization: DeviceAuthorization, interval: FiniteDuration): F[TokenResponse] =
     F.flatMap(F.realTime) { now =>
       if now.plusMillis(interval.toMillis).isBefore(authorization.expiresAt)
       then F.flatMap(F.sleep(interval))(_ => poll(authorization, interval))
-      else Requests.fail(OAuthError.rejected(ErrorCode.ExpiredToken, "the device code expired before the user approved it"))
+      else Requests.fail(OAuthClientImpl.DeviceExpired)
     }
 
-  private def attemptToken(grant: GrantType, parameters: Seq[(String, String)]): F[Either[OAuthError, TokenResponse]] =
-    F.map(post(config.endpoints.token, Vector("grant_type" -> grant.value) ++ parameters ++ config.tokenParameters)) { (response, now) =>
-      Responses.decode(response)(json => TokenResponse.fromJson(config.tokenResponseAdapter(json), now))
+  private def attemptToken(grant: GrantType, parameters: Vector[(String, String)]): F[Either[OAuthError, TokenResponse]] =
+    F.map(post(config.endpoints.token, ("grant_type" -> grant.value) +: Parameters.overridden(config.tokenParameters, parameters))) { (response, now) =>
+      Responses.decode(response)(json => TokenResponse.fromJson(config.tokenResponseAdapter(json), now, config.scopeSeparator))
     }
 
-  private def post(endpoint: Endpoint, parameters: Seq[(String, String)]): F[(HttpResponse, Instant)] =
+  private def post(endpoint: Endpoint, parameters: Vector[(String, String)]): F[(HttpResponse, Instant)] =
     F.flatMap(F.realTime) { sent =>
       val (headers, credentials) = authenticate(sent)
 
-      F.flatMap(Requests.post(endpoint.value, Urls.merge(parameters.toVector ++ credentials), headers ++ agent)) { response =>
+      F.flatMap(Requests.post(endpoint.value, parameters ++ credentials, headers ++ agent)) { response =>
         F.map(F.realTime)(received => (response, received))
       }
     }
@@ -148,9 +156,10 @@ private[oauth4s] final class OAuthClientImpl[F[*]](
   end authenticate
 
   private def issuerOf(callback: AuthorizationCallback): Either[OAuthError, Unit] =
-    (config.issuer, callback.issuer) match
-      case (Some(expected), Some(received)) if expected.value != received => Left(OAuthError.IssuerMismatch(expected, received))
-      case _                                                              => Right(())
+    config.issuer match
+      case Some(expected) if callback.issuer.exists(_ != expected.value)      => Left(OAuthError.IssuerMismatch(expected, callback.issuer))
+      case Some(expected) if config.requiresIssuer && callback.issuer.isEmpty => Left(OAuthError.IssuerMismatch(expected, None))
+      case _                                                                  => Right(())
 
   private def pkceParameters(verifier: Option[CodeVerifier], method: Option[PkceMethod]): Vector[(String, String)] =
     verifier.zip(method).toVector.flatMap { (value, chosen) =>
@@ -163,4 +172,5 @@ private[oauth4s] final class OAuthClientImpl[F[*]](
     else Vector("scope" -> scope.render(config.scopeSeparator))
 
 private[oauth4s] object OAuthClientImpl:
-  private val SlowDown = FiniteDuration(5, SECONDS)
+  private val SlowDown      = FiniteDuration(5, SECONDS)
+  private val DeviceExpired = OAuthError.rejected(ErrorCode.ExpiredToken, "the device code expired before the user approved it")

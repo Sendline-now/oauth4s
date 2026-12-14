@@ -29,10 +29,13 @@ rejected and what each choice costs.
    module and a `given`.
 3. **The compiler refuses what the specification forbids.** No client with an optional secret, no endpoint on plain
    `http`, no token response without an access token.
-4. **OAuth 2.1 is the default, OAuth 2.0 is the fallback.** PKCE is on, the implicit and password grants do not exist.
+4. **OAuth 2.0 with the parts OAuth 2.1 makes mandatory.** PKCE is on, the implicit and password grants do not exist.
    A provider that cannot do PKCE turns it off by name.
 5. **The server is not trusted.** An issuer that answers for another issuer is refused. An ID token is verified before
-   its claims are read. An error response is parsed as a document, whatever status it came with.
+   its claims are read. An error response is parsed as a document, whatever status it came with. Its text does not reach
+   a log by itself.
+6. **What was verified stays in the type.** A `Jwt` has been verified and an `UnverifiedJwt` has not; `OidcTokens` carries
+   the subject that a profile is compared with.
 
 ## The shape
 
@@ -71,7 +74,7 @@ trait JsonCodec:
 ```
 
 A request is `GET` or `POST` with a `String` body, because a token request is a form and a discovery request is a
-`GET`; nothing in OAuth streams. Transport failures are exceptions in `F`, and the client turns them into
+`GET`; nothing in OAuth streams. The adapters follow no redirects and read at most a mebibyte. Transport failures are exceptions in `F`, and the client turns them into
 `OAuthError.Transport(cause)` at the boundary, so `getCause` is the `ConnectException` and not a wrapper.
 
 ## A runtime is one typeclass
@@ -85,6 +88,7 @@ trait Effect[F[*]]:
   def raiseError[A](error: Throwable): F[A]
   def handleErrorWith[A](fa: F[A])(f: Throwable => F[A]): F[A]
   def sleep(duration: FiniteDuration): F[Unit]
+  def background[A](fa: => F[A])(done: Either[Throwable, A] => Unit): F[Unit]
 
   def realTime: F[Instant]       = delay(Instant.now())
   def blocking[A](a: => A): F[A] = delay(a)
@@ -92,7 +96,11 @@ trait Effect[F[*]]:
   def fromCompletableFuture[A](future: => CompletableFuture[A]): F[A] // waits on `blocking` by default
 ```
 
-Seven abstract methods. `sleep` is there because the device flow polls. `realTime`, `blocking` and
+Eight abstract methods. `sleep` is there because the device flow polls. `background` starts an effect that outlives its
+caller and reports once, however it ends: it is what lets one renewal serve everyone who waits for it, and go on when the
+caller that started it is cancelled. With it and a `CompletableFuture`, `core` has single flight without a `Deferred` from
+each runtime. It has no default, because a default would have to block, and a runtime that forgot it would only show
+under load. `realTime`, `blocking` and
 `fromCompletableFuture` have defaults that the real runtimes override: a test clock in cats-effect or ZIO moves token
 expiry with it, and the JDK HTTP client's `sendAsync` suspends a cats-effect, ZIO or Kyo fiber instead of holding a
 thread.
@@ -155,17 +163,21 @@ An `Option[ClientSecret]` next to an authentication method is four states of whi
 check to find them. The enum has no mistaken state. `SecretMinted` is Apple's case made general: a secret that is a
 function of time, minted for each request, so a long-lived client never holds an expired one.
 
-`toString` on the enum, on the configuration and on `TokenResponse` prints no secret and no token.
+`ClientSecret`, the tokens, the codes, `State` and `Nonce` are final classes, not opaque types. An opaque type over
+`String` keeps two kinds of token apart for the compiler and is a plain `String` for `println`, for a string
+interpolation and for the `toString` of every case class that holds one. A class with a masked `toString` costs one
+allocation per token.
 
 ## The flow state is a value, not a session
 
-`authorize` returns an `AuthorizationFlow` of the `url`, `state`, `redirectUri`, `verifier` and `nonce`, and
+`authorize` returns an `AuthorizationFlow` of the `url`, `state`, `redirectUri`, `verifier`, `nonce` and `attributes`, and
 `complete(flow, callback)` takes it back. The two ends of the flow meet in the application's code, so
 
 - the `state` the callback must carry travels with the flow, and a forged callback is `StateMismatch` before the code
   is sent anywhere;
 - the PKCE verifier and the OIDC nonce travel with it too, and a callback handled by another process still has them;
-- nothing in the library decides where a session lives or when it expires.
+- nothing in the library decides where a session lives or when it expires. `FlowSeal` is an offer, not a requirement: it
+  turns the flow into a cookie value, because the safe way to bind a flow to a browser should also be the short one.
 
 The state is 32 random bytes. That is longer than the specification asks, because one provider requires at least 32
 characters and a constant is simpler than a per-provider knob.
@@ -184,6 +196,9 @@ One `Rejected` case with an `ErrorCode` enum inside, rather than a case per code
 OAuth, the device grant, OpenID Connect and every provider add their own — and `ErrorCode.Other(raw)` keeps one the
 library has never seen. Matching `Rejected(ErrorCode.InvalidGrant, _, _)` is as exhaustive as a dedicated case was.
 
+`message` is written by the library alone. What the server wrote is in the fields and in `details`, for whoever asks for
+it, because a description, a body or a `state` in an exception message ends up in a log by default.
+
 The response is read as a document before its status is looked at. VK ID answers errors with HTTP 200; Facebook nests
 the error in an object; Instagram calls the fields `error_type` and `error_message`. All three come out as `Rejected`.
 
@@ -198,11 +213,12 @@ no way to skip one. The loopback exception exists because tests need a real serv
 
 `OidcClient` holds an `OAuthClient` and a `JwksSource`. It adds `openid` and a nonce on the way out, and on the way
 back refuses a response without an ID token, verifies it, and checks `at_hash` against the access token that came with
-it. A flag on the OAuth client would have made every one of those checks an `if`, and "forgot to turn the flag on" a
+it. `OidcTokens` goes on to `userInfo`, so the subject of the profile is compared with the subject that signed in. A flag on the OAuth client would have made every one of those checks an `if`, and "forgot to turn the flag on" a
 vulnerability.
 
 Keys are fetched lazily, kept for an hour, and fetched again when a token names an unknown `kid` — but not more often
-than once a minute, so a stream of tokens with made-up key ids cannot make us hammer the provider.
+than once a minute, so a stream of tokens with made-up key ids cannot make us hammer the provider. Requests for keys
+share one flight, like the renewals of a `TokenSource`.
 
 ## JWT verification is native
 
@@ -211,6 +227,9 @@ are the `r || s` concatenation JWS uses, so there is no DER conversion to get wr
 allow-list on the validation, never from the token alone; the default list has no symmetric algorithm, which is what
 stops a token signed with the public key as an HMAC secret. `crit` headers are refused outright: a token that requires
 an extension this library does not implement is a token whose meaning is unknown.
+
+ID tokens and access tokens have separate rules (RFC 8725 §3.12): `OidcClient` refuses a token whose `typ` says it is an
+access token, and `JwtValidation.accessToken` refuses one whose `typ` does not.
 
 ## A provider is a configuration and its exceptions
 
@@ -232,7 +251,8 @@ the versions that move (Graph API `v27.0`) are parameters.
 
 `RuntimeSuite[F]`, `JsonCodecSuite` and `HttpClientSuite[F]` live in `testkit`'s tests. A runtime, a JSON bridge or an
 HTTP client binds its suite in three lines and is then held to the same behaviour as the others: errors thrown inside
-`map` are caught, a malformed document is refused, a refused connection is a `Transport`. The HTTP suite runs against
+`map` are caught, callers that arrive together share one renewal, a malformed document is refused, a redirect is not
+followed, a refused connection is a `Transport`. The HTTP suite runs against
 `FakeAuthorizationServer` over real sockets — it verifies PKCE, rotates refresh tokens and answers the device flow — so
 a form encoded with the wrong space or a header that was never sent fails a test instead of a production login.
 
@@ -245,7 +265,7 @@ error. They also hold the documentation: every Scala block in the README and the
 - **A session-based client.** `authorize` and `complete` are two calls on purpose.
 - **OAuth 1.0a and OpenID 2.0.** Both are dead.
 - **The implicit and password grants.** OAuth 2.1 removed them; `requestToken` is the escape hatch for a custom grant.
-- **Single-flight refresh in `TokenSource`.** It needs a `Deferred`, which is a runtime concept `core` does not have.
+- **Renewal coordinated across processes.** The lock belongs to the store that holds the token, and `core` has none.
 - **Logging.** An OAuth client sees the secrets. It logs nothing.
 - **Retries.** A `5xx` from a token endpoint is reported. The caller knows whether a retry is safe for the grant.
 
@@ -257,6 +277,8 @@ error. They also hold the documentation: every Scala block in the README and the
 | a JSON tree between the wire and the model | a decoder per document per library | a bridge is written once and never edited |
 | `Try` for the effect-free path | an identity effect | it can catch, and it can sleep |
 | `realTime` and `blocking` on `Effect` | `Clock[F]`, `Blocker[F]` typeclasses | one instance per runtime |
+| `background` as an abstract method of `Effect` | a default that blocks | a missing one is a compile error, not a surprise under load |
+| classes for secrets | opaque types | an opaque `String` prints itself |
 | trait plus private implementation | a final class | decorators and test doubles |
 | `withX` builders | case classes with defaults | adding an option stays binary compatible |
 | `ClientAuthentication` enum | optional secret plus method | no invalid combination to validate |

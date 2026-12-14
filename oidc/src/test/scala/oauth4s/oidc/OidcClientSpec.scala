@@ -12,7 +12,7 @@ import oauth4s.http.HttpResponse
 import oauth4s.testkit.TestIssuer
 import oauth4s.json.{Json, JsonCodec}
 import oauth4s.Fixtures.{ClientId, Redirect}
-import oauth4s.jwt.{JwsAlgorithm, Jwt, JwtError, JwtException}
+import oauth4s.jwt.{JwsAlgorithm, JwtError, JwtException, UnverifiedJwt}
 
 final class OidcClientSpec extends AnyWordSpec, Matchers:
   import OidcClientSpec.*
@@ -68,14 +68,63 @@ final class OidcClientSpec extends AnyWordSpec, Matchers:
         completed(flow => Some(idToken(flow, "at_hash" -> Json.str(JwsAlgorithm.RS256.leftHash("access-1"))))).isSuccess,
         jwtError(completed(flow => Some(idToken(flow, audiences)))),
         jwtError(completed(flow => Some(idToken(flow, audiences, "azp" -> Json.str("client-2"))))),
-        completed(flow => Some(idToken(flow, audiences, "azp" -> Json.str("client-1")))).isSuccess,
+        jwtError(completed(flow => Some(idToken(flow, audiences, "azp" -> Json.str("client-1"))))),
+        jwtError(completed(flow => Some(idToken(flow, audiences)), Config.trustingAudiences("client-2"))),
+        completed(flow => Some(idToken(flow, audiences, "azp" -> Json.str("client-1"))), Config.trustingAudiences("client-2")).isSuccess,
       ) shouldBe (
         JwtError.InvalidClaim("at_hash", "it does not match the access token it came with"),
         true,
+        JwtError.InvalidClaim("aud", "it names audiences this client was not told to trust"),
+        JwtError.InvalidClaim("aud", "it names audiences this client was not told to trust"),
+        JwtError.InvalidClaim("aud", "it names audiences this client was not told to trust"),
         JwtError.MissingClaim("azp"),
-        JwtError.InvalidClaim("azp", "the token was issued to 'client-2'"),
         true,
       )
+    }
+
+    "refuse an ID token that lacks a claim the specification requires, or carries one of a type it cannot have" in {
+      List[(String, Json)](
+        "sub"     -> Json.Null,
+        "sub"     -> Json.str(""),
+        "iat"     -> Json.Null,
+        "exp"     -> Json.Null,
+        "iss"     -> Json.Null,
+        "azp"     -> Json.num(7),
+        "azp"     -> Json.str("client-2"),
+        "at_hash" -> Json.num(7),
+      ).map(claim => jwtError(completed(flow => Some(idToken(flow, claim))))) shouldBe List(
+        JwtError.MissingClaim("sub"),
+        JwtError.MissingClaim("sub"),
+        JwtError.MissingClaim("iat"),
+        JwtError.MissingClaim("exp"),
+        JwtError.MissingClaim("iss"),
+        JwtError.InvalidClaim("azp", "the token was issued to another client"),
+        JwtError.InvalidClaim("azp", "the token was issued to another client"),
+        JwtError.InvalidClaim("at_hash", "it does not match the access token it came with"),
+      )
+    }
+
+    "refuse an access token of the same issuer in the place of an ID token" in {
+      val token = Identity.accessToken("client-1", ClientId, "user-1", ManualTime.Start, "nonce" -> Json.str("n")).value
+
+      clientOf(RecordingHttp.routes(Jwks.value -> HttpResponse.json(Identity.jwksJson.render)))
+        .verify(IdToken(token), Nonce("n"))
+        .failed
+        .map { case error: JwtException =>
+          error.error
+        }
+        .get shouldBe JwtError.UnexpectedType(Set("JWT"), Some("at+jwt"))
+    }
+
+    "refuse a flow that lost its nonce in storage before it exchanges the code" in {
+      val http   = RecordingHttp.routes()
+      val client = clientOf(http)
+      val flow   = client.authorize(Redirect).get.withNonce(None)
+
+      (
+        client.complete(flow, AuthorizationCallback.fromUrl(s"${Redirect.value}?code=abc&state=${flow.state.value}")).failed.map(_.getMessage.take(30)).get,
+        http.requests.size,
+      ) shouldBe ("the stored flow cannot be used", 0)
     }
 
     "fail when the token response carries no ID token at all" in {
@@ -94,15 +143,38 @@ final class OidcClientSpec extends AnyWordSpec, Matchers:
       val http   =
         RecordingHttp.sequence(HttpResponse.json("""{"sub":"user-1","name":"Ann","picture":"https://cdn.example.com/a.png"}"""), HttpResponse.json("""{"name":"Ann"}"""))
       val client = clientOf(http)
-      val info   = client.userInfo(AccessToken("access-1")).get
+      val tokens = TokenResponse(AccessToken("access-1"), ManualTime.Start)
+      val info   = client.userInfo(tokens, "user-1").get
 
-      (info.subject, info.name, info.picture, http.last.header("Authorization"), client.userInfo(AccessToken("access-1")).failed.map(_.getMessage).get) shouldBe (
-        Some("user-1"),
+      (info.subject, info.name, info.picture, http.last.header("Authorization"), client.userInfo(tokens, "user-1").failed.map(_.getMessage).get) shouldBe (
+        "user-1",
         Some("Ann"),
         Some("https://cdn.example.com/a.png"),
         Some("Bearer access-1"),
         "'sub' is missing",
       )
+    }
+
+    "refuse the claims of anyone but the user the ID token names" in {
+      val answers = List("""{"sub":"user-2","email":"bob@example.com"}""", """{"sub":""}""", """{"sub":1}""", """{"sub":"User-1"}""")
+      val tokens  = TokenResponse(AccessToken("access-1"), ManualTime.Start)
+      val errors  = answers.map { answer =>
+        clientOf(RecordingHttp.sequence(HttpResponse.json(answer))).userInfo(tokens, "user-1").failed.map { case error: OAuthException => error.error }.get
+      }
+
+      errors shouldBe List(
+        OAuthError.SubjectMismatch,
+        OAuthError.MalformedResponse("'sub' is not a non-empty string"),
+        OAuthError.MalformedResponse("'sub' is not a non-empty string"),
+        OAuthError.SubjectMismatch,
+      )
+    }
+
+    "not send an access token that is bound to a key as if it were a bearer" in {
+      val http   = RecordingHttp.routes()
+      val tokens = TokenResponse(AccessToken("access-1"), ManualTime.Start).withTokenType(TokenType.DPoP)
+
+      (clientOf(http).userInfo(tokens, "user-1").isFailure, http.requests.size) shouldBe (true, 0)
     }
   }
 
@@ -127,9 +199,18 @@ final class OidcClientSpec extends AnyWordSpec, Matchers:
           JsonCodec.native
         )
 
-      (discovered(document).map(_.config.client.endpoints.userInfo.map(_.value)).get, discovered(keyless).failed.map(_.getMessage).get) shouldBe (
+      def signing(names: String) = document.replace("{\"issuer\"", s"{\"id_token_signing_alg_values_supported\":[$names],\"issuer\"")
+
+      (
+        discovered(document).map(_.config.client.endpoints.userInfo.map(_.value)).get,
+        discovered(keyless).failed.map(_.getMessage).get,
+        discovered(signing(""""ES256","none","HS256"""")).map(_.config.validation.algorithms).get,
+        discovered(signing(""""HS256"""")).failed.map(_.getMessage.take(25)).get,
+      ) shouldBe (
         Some("https://auth.example.com/userinfo"),
         "'jwks_uri' is missing",
+        Set(JwsAlgorithm.ES256),
+        "the response is malformed",
       )
     }
   }
@@ -144,18 +225,18 @@ object OidcClientSpec:
 
     OidcConfig(OAuthClientConfig(ClientId, ClientAuthentication.SecretBasic(Fixtures.ClientSecret), endpoints), Fixtures.Issuer)
 
-  def clientOf(http: RecordingHttp, time: ManualTime = ManualTime()): OidcClient[Try] = OidcClient[Try](Config)(using time, http, JsonCodec.native)
+  def clientOf(http: RecordingHttp, config: OidcConfig = Config): OidcClient[Try] = OidcClient[Try](config)(using ManualTime(), http, JsonCodec.native)
 
   def nonce(flow: AuthorizationFlow): (String, Json) = "nonce" -> Json.str(flow.nonce.fold("")(_.value))
 
   def idToken(flow: AuthorizationFlow, claims: (String, Json)*): String =
     val overridden = claims.map(_._1).toSet
     val base       = Identity.idToken(ClientId, "user-1", ManualTime.Start, nonce(flow)).value
-    val standard   = Jwt.parse(base).toOption.flatMap(_.claims.raw.asObject).getOrElse(Vector.empty)
+    val standard   = UnverifiedJwt.parse(base).toOption.flatMap(_.claims.raw.asObject).getOrElse(Vector.empty)
 
-    Identity.sign(Json.Obj(standard.filterNot((name, _) => overridden(name)) ++ claims))
+    Identity.sign(Json.Obj(standard.filterNot((name, _) => overridden(name)) ++ claims.filterNot(_._2 == Json.Null)))
 
-  def completed(issue: AuthorizationFlow => Option[String]): Try[OidcTokens] =
+  def completed(issue: AuthorizationFlow => Option[String], config: OidcConfig = Config): Try[OidcTokens] =
     val issued = AtomicReference(Option.empty[String])
     val http   = RecordingHttp { request =>
       if request.url == Fixtures.Token.value then
@@ -163,7 +244,7 @@ object OidcClientSpec:
       else if request.url == Jwks.value then HttpResponse.json(Identity.jwksJson.render)
       else RecordingHttp.NotFound
     }
-    val client = clientOf(http)
+    val client = clientOf(http, config)
     val flow   = client.authorize(Redirect).get
 
     issued.set(issue(flow))

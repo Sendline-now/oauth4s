@@ -18,7 +18,7 @@ trait OAuthClient[F[*]]:
       parameters: Seq[(String, String)] = Nil,
   ): F[TokenResponse]
 
-  def clientCredentials(scope: Scope = Scope.empty): F[TokenResponse]
+  def clientCredentials(scope: Scope = Scope.empty, parameters: Seq[(String, String)] = Nil): F[TokenResponse]
 
   def refresh(token: RefreshToken, scope: Scope = Scope.empty, parameters: Seq[(String, String)] = Nil): F[TokenResponse]
 

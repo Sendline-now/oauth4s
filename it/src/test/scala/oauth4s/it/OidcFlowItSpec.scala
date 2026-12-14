@@ -7,8 +7,8 @@ import org.scalatest.matchers.should.Matchers
 
 import oauth4s.*
 import oauth4s.http.HttpClient
-import oauth4s.oidc.OidcClient
 import oauth4s.http.jdk.JdkHttpClient
+import oauth4s.oidc.{Identity, OidcClient}
 import oauth4s.jwt.{JwtError, JwtException}
 import oauth4s.testkit.FakeAuthorizationServer
 
@@ -33,10 +33,10 @@ final class OidcFlowItSpec extends AnyWordSpec, Matchers, BeforeAndAfterAll:
           client <- discovered
           flow   <- client.authorize(redirect, AuthorizationOptions.scoped("email"))
           tokens <- client.complete(flow, AuthorizationCallback.fromUrl(server.approve(flow.url)))
-          info   <- client.userInfo(tokens.response.accessToken)
-          again  <- client.verify(tokens.response.idToken.get, flow.nonce)
+          info   <- client.userInfo(tokens)
+          again  <- client.verify(tokens.response.idToken.get, flow.nonce.get)
         yield (
-          tokens.user.subject,
+          tokens.identity,
           tokens.idToken.claims.nonce == flow.nonce.map(_.value),
           info.email,
           info.emailVerified,
@@ -44,7 +44,7 @@ final class OidcFlowItSpec extends AnyWordSpec, Matchers, BeforeAndAfterAll:
           tokens.response.scope.map(_.render)
         )
 
-      program.unsafeRunSync() shouldBe (Some("user-1"), true, Some("user@example.com"), Some(true), Some("user-1"), Some("openid email"))
+      program.unsafeRunSync() shouldBe (Identity(server.issuer.value, "user-1"), true, Some("user@example.com"), Some(true), Some("user-1"), Some("openid email"))
     }
 
     "refuse an ID token replayed into another flow, whose nonce it does not carry" in {
@@ -54,7 +54,7 @@ final class OidcFlowItSpec extends AnyWordSpec, Matchers, BeforeAndAfterAll:
           first  <- client.authorize(redirect)
           second <- client.authorize(redirect)
           tokens <- client.complete(first, AuthorizationCallback.fromUrl(server.approve(first.url)))
-          replay <- client.verify(tokens.response.idToken.get, second.nonce).attempt
+          replay <- client.verify(tokens.response.idToken.get, second.nonce.get).attempt
         yield replay.left.map { case error: JwtException => error.error }.map(_.claims.subject)
 
       program.unsafeRunSync() shouldBe Left(JwtError.NonceMismatch)

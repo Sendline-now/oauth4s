@@ -4,7 +4,7 @@ import java.util.Base64
 import java.time.Instant
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ConcurrentHashMap
-import java.net.{InetAddress, InetSocketAddress}
+import java.net.{InetAddress, InetSocketAddress, URLDecoder}
 import java.util.concurrent.atomic.AtomicInteger
 
 import com.sun.net.httpserver.{HttpExchange, HttpServer}
@@ -42,10 +42,11 @@ final class FakeAuthorizationServer private (server: HttpServer, val clientId: C
       .withEndSession(endpoint("/logout"))
 
   def approve(authorizationUrl: String): String =
-    val query = Urls.queryOf(authorizationUrl).toMap
-    val code  = s"code-${counter.incrementAndGet()}"
+    val query  = Urls.queryOf(authorizationUrl).parameters.toMap
+    val code   = s"code-${counter.incrementAndGet()}"
+    val method = query.get("code_challenge_method").flatMap(PkceMethod.parse).getOrElse(PkceMethod.Plain)
 
-    codes.put(code, Grant(Scope.parse(query.getOrElse("scope", "")), query.get("redirect_uri"), query.get("code_challenge"), query.get("nonce")))
+    codes.put(code, Grant(Scope.parse(query.getOrElse("scope", "")), query.get("redirect_uri"), query.get("code_challenge").map(_ -> method), query.get("nonce")))
     Urls.withQuery(query.getOrElse("redirect_uri", ""), Vector("code" -> code, "iss" -> issuer.value) ++ query.get("state").map("state" -> _))
 
   def approveDevice(userCode: UserCode): Unit =
@@ -67,17 +68,19 @@ final class FakeAuthorizationServer private (server: HttpServer, val clientId: C
 
   private def metadata: Json =
     Json.obj(
-      "issuer"                           -> Json.str(issuer.value),
-      "authorization_endpoint"           -> Json.str(endpoint("/authorize").value),
-      "token_endpoint"                   -> Json.str(endpoint("/token").value),
-      "device_authorization_endpoint"    -> Json.str(endpoint("/device").value),
-      "revocation_endpoint"              -> Json.str(endpoint("/revoke").value),
-      "introspection_endpoint"           -> Json.str(endpoint("/introspect").value),
-      "userinfo_endpoint"                -> Json.str(endpoint("/userinfo").value),
-      "jwks_uri"                         -> Json.str(endpoint("/jwks").value),
-      "end_session_endpoint"             -> Json.str(endpoint("/logout").value),
-      "code_challenge_methods_supported" -> Json.strings(List("S256")),
-      "grant_types_supported"            -> Json.strings(List("authorization_code", "client_credentials", "refresh_token", GrantType.DeviceCode.value)),
+      "issuer"                                         -> Json.str(issuer.value),
+      "authorization_endpoint"                         -> Json.str(endpoint("/authorize").value),
+      "token_endpoint"                                 -> Json.str(endpoint("/token").value),
+      "device_authorization_endpoint"                  -> Json.str(endpoint("/device").value),
+      "revocation_endpoint"                            -> Json.str(endpoint("/revoke").value),
+      "introspection_endpoint"                         -> Json.str(endpoint("/introspect").value),
+      "userinfo_endpoint"                              -> Json.str(endpoint("/userinfo").value),
+      "jwks_uri"                                       -> Json.str(endpoint("/jwks").value),
+      "end_session_endpoint"                           -> Json.str(endpoint("/logout").value),
+      "code_challenge_methods_supported"               -> Json.strings(PkceMethod.values.map(_.value)),
+      "id_token_signing_alg_values_supported"          -> Json.strings(List(JwsAlgorithm.RS256.name)),
+      "authorization_response_iss_parameter_supported" -> Json.bool(true),
+      "grant_types_supported"                          -> Json.strings(List("authorization_code", "client_credentials", "refresh_token", GrantType.DeviceCode.value)),
     )
 
   private def token(form: Map[String, String]): Reply =
@@ -158,9 +161,9 @@ final class FakeAuthorizationServer private (server: HttpServer, val clientId: C
     else Reply(401, Json.obj("error" -> Json.str("invalid_token")))
 
   private def authenticated(exchange: HttpExchange)(handle: Map[String, String] => Reply): Reply =
-    val form  = Urls.form(String(exchange.getRequestBody.readAllBytes(), StandardCharsets.UTF_8)).toMap
+    val form  = Urls.form(String(exchange.getRequestBody.readAllBytes(), StandardCharsets.UTF_8)).parameters.toMap
     val basic = Option(exchange.getRequestHeaders.getFirst("Authorization")).filter(_.startsWith("Basic ")).map { header =>
-      String(Base64.getDecoder.decode(header.stripPrefix("Basic ")), StandardCharsets.UTF_8).split(":", 2).toList
+      String(Base64.getDecoder.decode(header.stripPrefix("Basic ")), StandardCharsets.UTF_8).split(":", 2).map(URLDecoder.decode(_, StandardCharsets.UTF_8)).toList
     }
 
     val presented = basic match
@@ -193,9 +196,9 @@ object FakeAuthorizationServer:
 
   private final case class Device(userCode: String, scope: Scope, approved: AtomicInteger)
 
-  private final case class Grant(scope: Scope, redirectUri: Option[String], challenge: Option[String], nonce: Option[String]):
+  private final case class Grant(scope: Scope, redirectUri: Option[String], challenge: Option[(String, PkceMethod)], nonce: Option[String]):
     def verifiedBy(verifier: Option[String]): Boolean =
-      challenge.forall(expected => verifier.flatMap(CodeVerifier.parse(_).toOption).exists(_.challenge(PkceMethod.S256).value == expected))
+      challenge.forall((expected, method) => verifier.flatMap(CodeVerifier.parse(_).toOption).exists(_.challenge(method).value == expected))
 
   def start(clientId: ClientId = ClientId("test-client"), clientSecret: ClientSecret = ClientSecret("test-secret"), subject: String = "user-1"): FakeAuthorizationServer =
     new FakeAuthorizationServer(HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress, 0), 0), clientId, clientSecret, subject).start()

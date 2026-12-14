@@ -21,6 +21,9 @@ trait TaskToEffectInstance:
 
     def handleErrorWith[A](fa: Task[A])(f: Throwable => Task[A]): Task[A] = fa.catchAll(error => TaskToEffectInstance.failing(f(error)))
 
+    def background[A](fa: => Task[A])(done: Either[Throwable, A] => Unit): Task[Unit] =
+      ZIO.suspend(fa).exit.flatMap(exit => ZIO.attempt(done(exit.foldExit(cause => Left(cause.squash), Right(_))))).forkDaemon.unit
+
     override def realTime: Task[Instant]             = Clock.instant
     override def blocking[A](a: => A): Task[A]       = ZIO.attemptBlocking(a)
     override def suspend[A](fa: => Task[A]): Task[A] = ZIO.suspend(fa)

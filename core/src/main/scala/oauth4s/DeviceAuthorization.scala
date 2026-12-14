@@ -70,15 +70,14 @@ final class DeviceAuthorization private (
 
 object DeviceAuthorization:
   val DefaultInterval: FiniteDuration = FiniteDuration(5, SECONDS)
-  val DefaultLifetime: FiniteDuration = FiniteDuration(600, SECONDS)
 
-  def apply(deviceCode: DeviceCode, userCode: UserCode, verificationUri: String, issuedAt: Instant): DeviceAuthorization =
+  def apply(deviceCode: DeviceCode, userCode: UserCode, verificationUri: String, expiresIn: FiniteDuration, issuedAt: Instant): DeviceAuthorization =
     new DeviceAuthorization(
       deviceCode = deviceCode,
       userCode = userCode,
       verificationUri = verificationUri,
       verificationUriComplete = None,
-      expiresIn = DefaultLifetime,
+      expiresIn = expiresIn,
       interval = DefaultInterval,
       issuedAt = issuedAt,
       raw = Json.empty,
@@ -89,14 +88,14 @@ object DeviceAuthorization:
       deviceCode <- Fields.required(json, "device_code")
       userCode   <- Fields.required(json, "user_code")
       uri        <- Fields.optional(json, "verification_uri").orElse(Fields.optional(json, "verification_url")).toRight(OAuthError.MissingField("verification_uri"))
-      expiresIn  <- Fields.seconds(json, "expires_in")
+      expiresIn  <- Fields.seconds(json, "expires_in").flatMap(_.toRight(OAuthError.MissingField("expires_in")))
       interval   <- Fields.seconds(json, "interval")
     yield new DeviceAuthorization(
       deviceCode = DeviceCode(deviceCode),
       userCode = UserCode(userCode),
       verificationUri = uri,
       verificationUriComplete = Fields.optional(json, "verification_uri_complete"),
-      expiresIn = expiresIn.getOrElse(DefaultLifetime),
+      expiresIn = expiresIn,
       interval = interval.filter(_.toMillis > 0).getOrElse(DefaultInterval),
       issuedAt = issuedAt,
       raw = json,

@@ -1,7 +1,7 @@
 import Dependencies.Versions
 import com.typesafe.tools.mima.plugin.MimaKeys.mimaPreviousArtifacts
 
-lazy val binaryCompatibleWith = Set("1.0.0", "1.0.1")
+lazy val binaryCompatibleWith = Set.empty[String]
 
 lazy val requiredJdk = 25
 
@@ -25,6 +25,8 @@ Global / onLoad := {
   (Global / onLoad).value
 }
 
+lazy val testJavaHome = sys.env.get("OAUTH4S_TEST_JAVA_HOME").map(file(_))
+
 lazy val sourceLevel = settingKey[String]("Scala -source level the build compiles against")
 
 lazy val commonSettings = Seq(
@@ -32,13 +34,15 @@ lazy val commonSettings = Seq(
   organizationName       := "Sendline",
   organizationHomepage   := Some(uri("https://oss.sendline.now/")),
   homepage               := Some(uri("https://oss.sendline.now/oauth4s/")),
-  description            := "OAuth 2.0 / 2.1 and OpenID Connect client for Scala 3: any runtime, any JSON codec, any HTTP client",
-  version                := "1.0.1",
+  description            := "OAuth 2.0 and OpenID Connect client for Scala 3: any runtime, any JSON codec, any HTTP client",
+  version                := "2.0.0",
   versionScheme          := Some("semver-spec"),
   scalaVersion           := Versions.scala3,
   parallelExecution      := true,
   publishMavenStyle      := true,
   Test / publishArtifact := false,
+  Test / fork            := testJavaHome.isDefined,
+  Test / javaHome        := testJavaHome.orElse((Test / javaHome).value),
   licenses               := List(License.Apache2),
   pomIncludeRepository   := { _ => false },
   publishTo              := localStaging.value,

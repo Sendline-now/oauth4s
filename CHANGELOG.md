@@ -3,6 +3,57 @@
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - Unreleased
+
+Not source compatible with 1.x in places; [COMPATIBILITY.md](COMPATIBILITY.md#upgrading-from-101-to-200) has the
+migration. A service that calls `authorize`, `login` and catches `OAuth4sException` compiles as it is.
+
+### Security
+
+- The subject of a UserInfo response is compared with the ID token's. 1.x returned the profile of whoever the endpoint
+  answered about.
+- An ID token must have `sub` and `iat`, may not name untrusted audiences, and is accepted only with the algorithms the
+  provider's metadata announces. A flow that lost its nonce is refused.
+- The `state` is checked before an `error` of the callback is believed. Doubled and undecodable parameters are refused,
+  and `iss` is required from a server that announces it.
+- Tokens, codes, secrets, `state`, requests, responses, JWTs and profiles are masked in `toString`. Error messages no
+  longer repeat a server's description, a body or a URL's query.
+- The HTTP adapters follow no redirects, read at most one mebibyte and give up after thirty seconds.
+- Apple's email is read from the ID token only, not from the form that passes through the browser.
+- The recipe that kept flows in a map keyed by `state` did not bind a flow to a browser. It is replaced by `FlowSeal`.
+- The documentation no longer suggests linking accounts by a verified email.
+
+### Added
+
+- `FlowSeal`, an encrypted and dated `AuthorizationFlow` for a cookie, and `AuthorizationFlow.withAttribute`.
+- `Login.identity` and `OidcTokens.identity`: the issuer and the subject, the key to store an account under.
+- `TokenSource.persisted`, which saves a renewed token before anyone receives it.
+- `JwtValidation.accessToken` for RFC 9068, `withType`, `withRequired` and `withIssuerCheck`; `UnverifiedJwt`.
+- `Microsoft.Tenant`, with `Tenant.named` to look up the id of a domain.
+- `OAuthClientConfig.withRequiredIssuer`, `OidcConfig.trustingAudiences`, `TokenResponse.bearer` and `toJsonWith`,
+  `OAuthError.details`, and a common `OAuth4sError` for both families of errors.
+- Repeated parameters, such as several `resource`, and parameters for `clientCredentials`.
+- `TestIssuer.accessToken` in the testkit.
+
+### Changed
+
+- `TokenSource` and the remote `JwksSource` send one request for callers that arrive together, also when the caller that
+  started it is cancelled. `Effect` has a new abstract method for it, `background`.
+- A token that cannot be renewed is served until it expires, a token still held is served when renewing it early fails,
+  and the leeway is at most a fifth of the token's lifetime.
+- `invalidate` takes the token that was refused.
+- Discovery falls back to the second document only when the first is absent, not when it is wrong.
+- `Scope.parse` divides at whitespace only, unless it is given a separator.
+- `withParameter` replaces an earlier value, and the parameters the client sets itself are refused.
+- A key set keeps its compiled keys, and a token is parsed once.
+- A server's times and field types that make no sense are an error value instead of an exception.
+- `Http4sHttpClient` takes a `timeout` and needs a `Temporal`. It does not wait for the connection to give in: ember
+  finishes cancelling a stalled response only when the server closes it.
+
+### Compatibility
+
+- The tests run on Java 17, and on 21 for `oauth4s-rapid`, not only on the JDK that builds the project.
+
 ## [1.0.1] - 2026-12-03
 
 Binary compatible with 1.0.0: MiMa checks every module against it and finds nothing. Nothing changed in the code.
@@ -23,7 +74,8 @@ major version; [COMPATIBILITY.md](COMPATIBILITY.md#upgrading-from-011-to-100) ha
   types. Each is built from its required fields and has a `with…` method per field, so a field a later release adds
   is not a binary break. They still compare by value.
 - `JdkHttpClient` sends with `sendAsync`; on cats-effect, ZIO and Kyo a request in flight no longer holds a thread.
-- `toString` of `AuthorizationFlow` no longer prints the PKCE verifier and the state.
+- `toString` of `AuthorizationFlow` no longer prints the PKCE verifier. (The state stayed visible in the `url` it prints
+  until 2.0.0.)
 - sbt 2.1.2, rapid 2.9.13, sttp client4 4.1.4.
 
 ### Added

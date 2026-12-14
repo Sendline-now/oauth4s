@@ -6,13 +6,14 @@ import javax.crypto.spec.SecretKeySpec
 import java.security.spec.ECGenParameterSpec
 import java.security.{Key, KeyPair, KeyPairGenerator}
 import java.security.interfaces.{ECPublicKey, RSAPublicKey}
+import java.util.concurrent.{CompletableFuture, CountDownLatch}
 
 import scala.util.Try
 
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatest.matchers.should.Matchers
 
-import oauth4s.json.Json
+import oauth4s.json.{Json, JsonCodec}
 import oauth4s.http.HttpResponse
 import oauth4s.internal.Base64Url
 import oauth4s.{Effect, Endpoint, ManualTime, RecordingHttp}
@@ -36,6 +37,107 @@ final class JwtSpec extends AnyWordSpec, Matchers:
       }
 
       results shouldBe List.fill(4)(Right(Some("user-1")))
+    }
+
+    "verify when another implementation signed it, with each of the twelve algorithms and with no other of them" in {
+      val keys    = Jwks.parse(SignatureVectors.Keys).toOption.get
+      val results = SignatureVectors.Tokens.map { (algorithm, token) =>
+        val others = JwsAlgorithm.values.filterNot(_ == algorithm).toList
+
+        (
+          JwtVerifier.verify(token, keys, Validation.withAlgorithms(algorithm), Now).map(_.claims.subject),
+          JwtVerifier.verify(token, keys, Validation.withAlgorithms(others.head, others.tail*), Now),
+          JwtVerifier.verify(tampered(token), keys, Validation.withAlgorithms(algorithm), Now),
+        )
+      }
+
+      (SignatureVectors.Tokens.map(_._1).toSet, results) shouldBe (
+        JwsAlgorithm.values.toSet,
+        SignatureVectors.Tokens.map((algorithm, _) => (Right(Some("user-1")), Left(JwtError.AlgorithmNotAllowed(algorithm)), Left(JwtError.InvalidSignature))),
+      )
+    }
+
+    "be refused when its key is too weak, on another curve, meant for encryption only, or the key of another issuer" in {
+      val weakJwk   = Jwk.fromJson(Json.parse(SignatureVectors.WeakKey).toOption.get).toOption.get
+      val shortKey  = SecretKeySpec(Array.fill[Byte](16)(7), "HmacSHA256")
+      val token     = signed(claims())
+      val key       = rsaJwk(Rsa, "k1")
+      val encrypts  = key.withOperations(Vector("encrypt"))
+      val verifies  = key.withOperations(Vector("verify"))
+      val templated = key.withIssuer(Some("https://issuer.example.com/{tenantid}"))
+      val tenant    = signed(claims("iss" -> Json.str("https://issuer.example.com/t-1"), "tid" -> Json.str("t-1")))
+      val anyIssuer = JwtValidation.default
+
+      (
+        JwtVerifier.verify(SignatureVectors.WeakToken, Jwks.of(weakJwk), Validation, Now),
+        JwtSigner.sign(claims(), JwsAlgorithm.HS256, shortKey),
+        JwtSigner.sign(claims(), JwsAlgorithm.ES384, Ec.getPrivate),
+        JwtVerifier.verify(token, Jwks.of(encrypts), Validation, Now),
+        JwtVerifier.verify(token, Jwks.of(verifies), Validation, Now).isRight,
+        JwtVerifier.verify(tenant, Jwks.of(templated), anyIssuer, Now).isRight,
+        JwtVerifier.verify(token, Jwks.of(templated), anyIssuer, Now),
+      ) shouldBe (
+        Left(JwtError.InvalidKey("an RSA key needs at least 2048 bits, this one has 1024")),
+        Left(JwtError.InvalidKey("HS256 needs a secret of at least 32 bytes")),
+        Left(JwtError.InvalidKey("ES384 needs a key on P-384")),
+        Left(JwtError.UnknownKey(Some("k1"))),
+        true,
+        true,
+        Left(JwtError.InvalidKey("it signs for another issuer")),
+      )
+    }
+
+    "be refused when a claim it is judged by has a type that cannot be judged" in {
+      val keys = Jwks.of(rsaJwk(Rsa, "k1"))
+
+      def judged(claim: (String, Json)) = JwtVerifier.verify(signed(claims(claim)), keys, Validation, Now).left.map(_.message).map(_ => "accepted").merge
+
+      List(
+        "exp" -> Json.str("soon"),
+        "exp" -> Json.num(Long.MaxValue),
+        "nbf" -> Json.bool(true),
+        "iat" -> Json.str("yesterday"),
+        "aud" -> Json.arr(Json.str("client-1"), Json.num(7)),
+        "iss" -> Json.arr(Json.str("https://issuer.example.com")),
+      ).map(judged) shouldBe List(
+        "the claim 'exp' is invalid: it is not a point in time",
+        "the claim 'exp' is invalid: it is not a point in time",
+        "the claim 'nbf' is invalid: it is not a point in time",
+        "the claim 'iat' is invalid: it is not a point in time",
+        "the claim 'aud' is invalid: it is neither a string nor a list of strings",
+        "the token comes from no issuer, not from 'https://issuer.example.com'",
+      )
+    }
+
+    "pass for an access token only when it has the type and the claims of RFC 9068" in {
+      val keys   = Jwks.of(rsaJwk(Rsa, "k1"))
+      val full   = claims("aud" -> Json.str("api"), "client_id" -> Json.str("client-1"), "iat" -> Json.num(Now.getEpochSecond), "jti" -> Json.str("t-1"))
+      val policy = JwtValidation.accessToken("https://issuer.example.com", "api")
+
+      def typed(payload: Json, tokenType: String) = JwtSigner.sign(payload, JwsAlgorithm.RS256, Rsa.getPrivate, Some("k1"), tokenType).toOption.get
+
+      (
+        JwtVerifier.verify(typed(full, "at+jwt"), keys, policy, Now).isRight,
+        JwtVerifier.verify(typed(full, "application/at+JWT"), keys, policy, Now).isRight,
+        JwtVerifier.verify(typed(full, "JWT"), keys, policy, Now),
+        JwtVerifier.verify(typed(claims("aud" -> Json.str("api")), "at+jwt"), keys, policy, Now),
+      ) shouldBe (
+        true,
+        true,
+        Left(JwtError.UnexpectedType(Set("at+jwt"), Some("JWT"))),
+        Left(JwtError.MissingClaim("client_id")),
+      )
+    }
+
+    "print neither its claims nor its signature, verified or not" in {
+      val token    = signed(claims("email" -> Json.str("ann@example.com")))
+      val verified = JwtVerifier.verify(token, Jwks.of(rsaJwk(Rsa, "k1")), Validation, Now).toOption.get
+      val printed  = List(verified.toString, verified.claims.toString, UnverifiedJwt.parse(token).toString)
+
+      (printed.filter(text => text.contains("ann@") || text.contains("user-1") || text.contains(token.takeRight(20))), verified.claims.toString) shouldBe (
+        Nil,
+        "JwtClaims(iss, sub, aud, exp, email)",
+      )
     }
 
     "be refused when a byte of it changed, when it names no algorithm, or when its key signs for another family" in {
@@ -109,10 +211,16 @@ final class JwtSpec extends AnyWordSpec, Matchers:
       val keys      = Jwks.of(rsaJwk(OtherRsa, "k0"), rsaJwk(Rsa, "k1"), ecJwk(Ec, "k2"))
       val header    = Base64Url.encode("""{"alg":"RS256","crit":["b64"],"b64":false}""")
       val critical  = s"$header.${Base64Url.encode("""{"sub":"user-1"}""")}.AAAA"
+      val odd       = s"${Base64Url.encode("""{"alg":"RS256","crit":7}""")}.${Base64Url.encode("""{"sub":"user-1"}""")}.AAAA"
       val anonymous = JwtSigner.sign(claims(), JwsAlgorithm.RS256, Rsa.getPrivate).toOption.get
 
-      (JwtVerifier.verify(critical, keys, Validation, Now), JwtVerifier.verify(anonymous, keys, Validation, Now).isRight) shouldBe (
+      (
+        JwtVerifier.verify(critical, keys, Validation, Now),
+        JwtVerifier.verify(odd, keys, Validation, Now),
+        JwtVerifier.verify(anonymous, keys, Validation, Now).isRight,
+      ) shouldBe (
         Left(JwtError.UnsupportedCritical(Vector("b64"))),
+        Left(JwtError.UnsupportedCritical(Vector.empty)),
         true,
       )
     }
@@ -147,6 +255,38 @@ final class JwtSpec extends AnyWordSpec, Matchers:
         ("no key in the set matches key id 'k2'", 1),
         (true, 2),
       )
+    }
+  }
+
+  "a remote key set" should {
+    "be asked for once by readers that arrive together" in {
+      val start = CountDownLatch(1)
+      val http  = RecordingHttp { _ =>
+        Thread.sleep(200)
+        HttpResponse.json(s"""{"keys":[${render(rsaJwkJson(Rsa, "k1"))}]}""")
+      }
+      val keys  = JwksSource.remote[Try](Endpoint("https://issuer.example.com/jwks"))(using Effect.blocking, http, JsonCodec.native)
+      val reads = List.fill(8)(CompletableFuture.supplyAsync { () =>
+        start.await()
+        keys.keys.get.keys.size
+      })
+
+      start.countDown()
+
+      (reads.map(_.get), http.requests.size) shouldBe (List.fill(8)(1), 1)
+    }
+
+    "leave a server that fails alone for a few seconds, then ask it again" in {
+      val time   = ManualTime(Now)
+      val broken = HttpResponse.of(503, "")
+      val http   = RecordingHttp.sequence(broken, HttpResponse.json(s"""{"keys":[${render(rsaJwkJson(Rsa, "k1"))}]}"""))
+      val source = JwksSource.remote[Try](Endpoint("https://issuer.example.com/jwks"))(using time, http, JsonCodec.native)
+      val failed = List.fill(3)(source.keys.failed.map(_.getMessage).get).distinct
+      val asked  = http.requests.size
+
+      time.advance(5.seconds)
+
+      (failed, asked, source.keys.map(_.keys.size).get, http.requests.size) shouldBe (List("the server answered HTTP 503"), 1, 1, 2)
     }
   }
 
@@ -189,6 +329,12 @@ object JwtSpec:
   def signed(payload: Json): String = JwtSigner.sign(payload, JwsAlgorithm.RS256, Rsa.getPrivate, Some("k1")).toOption.get
 
   def render(json: Json): String = json.render
+
+  def tampered(token: String): String =
+    val (signed, signature) = token.splitAt(token.lastIndexOf('.') + 1)
+    val first               = if signature.head == 'A' then 'B' else 'A'
+
+    s"$signed$first${signature.tail}"
 
   def rsaJwkJson(pair: KeyPair, keyId: String): Json =
     val public = pair.getPublic.asInstanceOf[RSAPublicKey]

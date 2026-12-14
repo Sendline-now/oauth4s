@@ -9,14 +9,12 @@ What is planned, in the order it matters. Nothing here is a promise about a vers
 - **More providers.** GitHub, GitLab, Discord, Yandex, LinkedIn, Twitch, Slack, Spotify, Amazon, Telegram and the rest
   of the well-known ones. A provider is an object with `config`, `apply`, `from` and `profile`, and a case in
   `ProvidersSpec`; the four knobs of `OAuthClientConfig` have covered every deviation so far.
-- **Single-flight refresh.** A `TokenSource` that refreshes once per expiry, not once per caller, needs a
-  `Deferred`-shaped primitive. That belongs in `runtime/cats`, `runtime/zio`, `runtime/kyo` and `runtime/rapid`, behind
-  the same `TokenSource` interface.
 - **`private_key_jwt` client authentication (RFC 7523).** `JwtSigner` and `ClientAuthentication.SecretMinted` are most
   of it; what is missing is the `client_assertion` form of the request.
 
 ## Later
 
+- **Coordinated renewal across processes**: a hook of `TokenSource.persisted` for the lock of the store that holds the token.
 - **Pushed authorization requests (RFC 9126)** and **DPoP (RFC 9449)**, the two OAuth 2.1-era extensions providers are
   starting to ask for.
 - **Dynamic client registration (RFC 7591).**

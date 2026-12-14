@@ -74,6 +74,46 @@ jobs:
       - name: Binary compatibility
         run: sbt mimaReportBinaryIssues
 
+  oldest-jvm:
+    name: Test on the oldest supported JVMs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDKs
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+            25
+
+      - name: Set up sbt
+        uses: sbt/setup-sbt@v1
+
+      - name: Cache sbt
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.sbt
+            ~/.cache/coursier
+          key: ${{ runner.os }}-sbt-${{ hashFiles('**/*.sbt', 'project/**.scala', 'project/build.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-sbt-
+
+      - name: Everything but rapid and Kyo on Java 17
+        shell: bash
+        run: |
+          modules="core jwt oidc providers jdkHttp http4s sttp cats zio circe zioJson jsoniter testkit"
+          commands=$(printf '%s/testOnly *; ' $modules)
+          OAUTH4S_TEST_JAVA_HOME="$JAVA_HOME_17_X64" sbt "${commands%; }"
+
+      - name: rapid on Java 21
+        shell: bash
+        run: OAUTH4S_TEST_JAVA_HOME="$JAVA_HOME_21_X64" sbt "rapid/testOnly *"
+
   forward-compat:
     name: Next Scala release (-source:future)
     runs-on: ubuntu-latest

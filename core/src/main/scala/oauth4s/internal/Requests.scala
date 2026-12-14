@@ -15,7 +15,7 @@ private[oauth4s] object Requests:
   def bearer(token: AccessToken): HttpHeaders = HttpHeaders.of("Authorization" -> s"Bearer ${token.value}")
 
   def send[F[*]](request: HttpRequest)(using F: Effect[F], http: HttpClient[F]): F[HttpResponse] =
-    F.handleErrorWith(F.suspend(http.send(request)))(cause => fail(OAuthError.Transport(cause)))
+    F.handleErrorWith(F.suspend(http.send(request)))(cause => fail(OAuthError.Transport(Undisclosed.unless(request.url, cause))))
 
   def get[F[*]](url: String, parameters: Iterable[(String, String)], headers: HttpHeaders)(using Effect[F], HttpClient[F]): F[HttpResponse] =
     send(HttpRequest(HttpMethod.Get, Urls.withQuery(url, parameters)).withHeaders(Accept ++ headers))

@@ -1,8 +1,8 @@
 package oauth4s.testkit
 
 import java.net.ConnectException
-import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.{CompletableFuture, Executors, TimeUnit}
 
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatest.matchers.should.Matchers
@@ -17,6 +17,7 @@ abstract class RuntimeSuite[F[*]](runtime: String)(using F: Effect[F]) extends A
   import RuntimeSuite.*
 
   protected def unsafeRun[A](fa: F[A]): A
+  protected def abandon[A](fa: F[A]): Unit
 
   private final class Boom(message: String) extends RuntimeException(message)
 
@@ -56,6 +57,23 @@ abstract class RuntimeSuite[F[*]](runtime: String)(using F: Effect[F]) extends A
       val before  = started.get()
 
       (before, unsafeRun(later), run(F.fromCompletableFuture(CompletableFuture.failedFuture[Int](boom)))) shouldBe (0, 1, Left(boom))
+    }
+
+    "report the outcome of work it runs in the background, however that work ends" in {
+      val boom = Boom("boom")
+
+      def outcome(fa: => F[Int]): Either[Throwable, Int] =
+        val reported = CompletableFuture[Either[Throwable, Int]]()
+
+        unsafeRun(F.background(fa)(result => reported.complete(result): Unit))
+        reported.get(5, TimeUnit.SECONDS)
+
+      (outcome(F.pure(1)), outcome(F.raiseError(boom)), outcome(F.delay[Int](throw boom)), outcome(throw boom)) shouldBe (
+        Right(1),
+        Left(boom),
+        Left(boom),
+        Left(boom),
+      )
     }
 
     "sleep for at least as long as it is asked, by a clock that reads the present" in {
@@ -122,9 +140,34 @@ abstract class RuntimeSuite[F[*]](runtime: String)(using F: Effect[F]) extends A
 
       (tokens, http.requests.size) shouldBe (("access-1", "access-1"), 1)
     }
+
+    "renew a token once for all who ask together, also when the one who asked first gives up waiting" in {
+      val http   = StubHttpClient[F](_ => F.map(F.sleep(400.millis))(_ => TokenReply))
+      val shared = TokenSource.clientCredentials(clientOf(http))
+      val left   = TokenSource.clientCredentials(clientOf(http))
+      val asked  = List.fill(8)(CompletableFuture.supplyAsync(() => unsafeRun(shared.accessToken).value, Callers)).map(_.get(10, TimeUnit.SECONDS))
+      val once   = http.requests.size
+
+      abandon(left.accessToken)
+
+      (asked.distinct, once, unsafeRun(left.accessToken).value, http.requests.size) shouldBe (List("access-1"), 1, "access-1", 2)
+    }
+
+    "fail together with everyone who waited, and ask again for the next one" in {
+      val http   = StubHttpClient.sequence[F](HttpResponse.of(503, ""), TokenReply)
+      val source = TokenSource.clientCredentials(clientOf(http))
+
+      (run(source.accessToken).left.map(_.getMessage), run(source.accessToken).map(_.value)) shouldBe (Left("the server answered HTTP 503"), Right("access-1"))
+    }
   }
 
 object RuntimeSuite:
+  private val Callers = Executors.newCachedThreadPool { task =>
+    val thread = Thread(task)
+    thread.setDaemon(true)
+    thread
+  }
+
   val Token: Endpoint       = Endpoint("https://auth.example.com/token")
   val Redirect: RedirectUri = RedirectUri("https://app.example.com/callback")
 

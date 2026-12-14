@@ -6,12 +6,14 @@ import oauth4s.Effect
 import oauth4s.internal.Urls
 import oauth4s.http.{HttpClient, HttpRequest, HttpResponse}
 
-final class StubHttpClient[F[*]] private (handler: HttpRequest => F[HttpResponse]) extends HttpClient[F]:
+final class StubHttpClient[F[*]] private (handler: HttpRequest => F[HttpResponse])(using F: Effect[F]) extends HttpClient[F]:
   private val recorded = AtomicReference(Vector.empty[HttpRequest])
 
   def send(request: HttpRequest): F[HttpResponse] =
-    recorded.updateAndGet(_ :+ request)
-    handler(request)
+    F.suspend {
+      recorded.updateAndGet(_ :+ request)
+      handler(request)
+    }
 
   def requests: Vector[HttpRequest] = recorded.get
 
@@ -22,7 +24,7 @@ final class StubHttpClient[F[*]] private (handler: HttpRequest => F[HttpResponse
 object StubHttpClient:
   val NotFound: HttpResponse = HttpResponse.json("""{"error":"not_found"}""", 404)
 
-  def apply[F[*]](handler: HttpRequest => F[HttpResponse]): StubHttpClient[F] = new StubHttpClient[F](handler)
+  def apply[F[*]](handler: HttpRequest => F[HttpResponse])(using Effect[F]): StubHttpClient[F] = new StubHttpClient[F](handler)
 
   def routes[F[*]](routes: (String, HttpResponse)*)(using F: Effect[F]): StubHttpClient[F] =
     val table = routes.toMap
@@ -39,6 +41,6 @@ object StubHttpClient:
 
   def failing[F[*]](cause: Throwable)(using F: Effect[F]): StubHttpClient[F] = apply(_ => F.raiseError(cause))
 
-  def form(request: HttpRequest): Map[String, String] = request.body.fold(Map.empty)(body => Urls.form(body).toMap)
+  def form(request: HttpRequest): Map[String, String] = request.body.fold(Map.empty)(body => Urls.form(body).parameters.toMap)
 
-  def query(request: HttpRequest): Map[String, String] = Urls.queryOf(request.url).toMap
+  def query(request: HttpRequest): Map[String, String] = Urls.queryOf(request.url).parameters.toMap

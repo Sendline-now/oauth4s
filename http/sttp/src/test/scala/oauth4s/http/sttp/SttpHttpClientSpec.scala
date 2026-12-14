@@ -9,5 +9,6 @@ import oauth4s.http.HttpClient
 import oauth4s.testkit.HttpClientSuite
 
 final class SttpHttpClientSpec extends HttpClientSuite[Try]("sttp"):
-  protected val client: HttpClient[Try]     = SttpHttpClient(TryBackend(DefaultSyncBackend()))
-  protected def unsafeRun[A](fa: Try[A]): A = fa.get
+  protected val client: HttpClient[Try]            = SttpHttpClient(TryBackend(DefaultSyncBackend()))
+  protected def impatient: Option[HttpClient[Try]] = None
+  protected def unsafeRun[A](fa: Try[A]): A        = fa.get

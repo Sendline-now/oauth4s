@@ -38,7 +38,7 @@ final class NativeJsonCodecSpec extends AnyWordSpec, Matchers:
         Left(JsonError.Malformed("expected a member name", 7)),
         Left(JsonError.Malformed("expected ':'", 5)),
         Left(JsonError.Malformed("unexpected end of input", 4)),
-        Left(JsonError.Malformed("'01' is not a number", 5)),
+        Left(JsonError.Malformed("expected a number", 5)),
         Left(JsonError.Malformed("unexpected content after the document", 10)),
         Left(JsonError.Malformed("unexpected end of input", 0)),
       )

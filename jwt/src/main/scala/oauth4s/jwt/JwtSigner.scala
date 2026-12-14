@@ -11,8 +11,10 @@ import oauth4s.jwt.internal.Signatures
 
 object JwtSigner:
 
-  def sign(claims: Json, algorithm: JwsAlgorithm, key: Key, keyId: Option[String] = None)(using codec: JsonCodec): Either[JwtError, String] =
-    val header = Json.Obj(Vector("alg" -> Json.str(algorithm.name), "typ" -> Json.str("JWT")) ++ keyId.map(id => "kid" -> Json.str(id)))
+  def sign(claims: Json, algorithm: JwsAlgorithm, key: Key, keyId: Option[String] = None, tokenType: String = "JWT")(using
+      codec: JsonCodec
+  ): Either[JwtError, String] =
+    val header = Json.Obj(Vector("alg" -> Json.str(algorithm.name), "typ" -> Json.str(tokenType)) ++ keyId.map(id => "kid" -> Json.str(id)))
     val input  = s"${Base64Url.encode(codec.render(header))}.${Base64Url.encode(codec.render(claims))}"
 
     Signatures.sign(algorithm, key, input.getBytes(StandardCharsets.US_ASCII)).map(signature => s"$input.${Base64Url.encode(signature)}")

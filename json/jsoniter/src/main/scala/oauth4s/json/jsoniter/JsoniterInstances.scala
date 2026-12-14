@@ -1,6 +1,6 @@
 package oauth4s.json.jsoniter
 
-import com.github.plokhotnyuk.jsoniter_scala.core.{readFromString, writeToString, JsonReader, JsonReaderException, JsonValueCodec, JsonWriter}
+import com.github.plokhotnyuk.jsoniter_scala.core.{readFromString, writeToString, JsonReader, JsonReaderException, JsonValueCodec, JsonWriter, ReaderConfig}
 
 import oauth4s.TokenResponse
 import oauth4s.json.{Json, JsonCodec, JsonDecoder, JsonError}
@@ -13,18 +13,19 @@ trait JsoniterInstances:
 
   given jsoniterCodec: JsonCodec = new JsonCodec:
     def parse(text: String): Either[JsonError, Json] =
-      try Right(readFromString[Json](text))
+      try Right(readFromString[Json](text, JsoniterInstances.Quiet))
       catch case error: JsonReaderException => Left(JsonError.Malformed(error.getMessage, 0))
 
     def render(json: Json): String = writeToString(json)
 
   given fromJsoniterCodec: [A] => (codec: JsonValueCodec[A]) => JsonDecoder[A] =
     json =>
-      try Right(readFromString[A](writeToString(json)))
+      try Right(readFromString[A](writeToString(json), JsoniterInstances.Quiet))
       catch case error: JsonReaderException => Left(JsonError.Custom(error.getMessage))
 
 object JsoniterInstances extends JsoniterInstances:
   private val MaxDepth = 128
+  private val Quiet    = ReaderConfig.withAppendHexDumpToParseException(false)
 
   private object TokenResponseCodec extends JsonValueCodec[TokenResponse]:
     def nullValue: TokenResponse = null

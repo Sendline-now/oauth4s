@@ -12,7 +12,8 @@ enum PkceMethod(val value: String):
 object PkceMethod:
   def parse(raw: String): Option[PkceMethod] = values.find(_.value == raw)
 
-opaque type CodeVerifier = String
+final case class CodeVerifier private (value: String) extends Secret:
+  def challenge(method: PkceMethod): CodeChallenge = CodeChallenge.of(this, method)
 
 object CodeVerifier:
   val MinLength: Int = 43
@@ -23,13 +24,11 @@ object CodeVerifier:
     then Left(OAuthError.InvalidCodeVerifier(s"it must be between $MinLength and $MaxLength characters long"))
     else if !raw.forall(Secrets.isUnreserved)
     then Left(OAuthError.InvalidCodeVerifier("it may only contain unreserved URI characters"))
-    else Right(raw)
+    else Right(CodeVerifier(raw))
 
-  def generate[F[*]](using F: Effect[F]): F[CodeVerifier] = F.delay(Secrets.token(Secrets.VerifierBytes))
+  def generate[F[*]](using F: Effect[F]): F[CodeVerifier] = F.delay(random())
 
-  extension (verifier: CodeVerifier)
-    inline def value: String                         = verifier
-    def challenge(method: PkceMethod): CodeChallenge = CodeChallenge.of(verifier, method)
+  private[oauth4s] def random(): CodeVerifier = CodeVerifier(Secrets.token(Secrets.VerifierBytes))
 
 opaque type CodeChallenge = String
 
