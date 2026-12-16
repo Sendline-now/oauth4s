@@ -20,7 +20,7 @@ exception on purpose: it compiles on `Versions.scala3Next` (`3.10`) against the 
 ```bash
 sbt compile                 # compile everything
 sbt "testOnly *"            # run the tests of every published module
-sbt "it/testOnly *"         # the flows over real HTTP, the README's examples and the recipes, on the next Scala
+sbt "it/testOnly *"         # the flows over real HTTP, the examples of the documentation, on the next Scala
 sbt "scalafmtCheckAll; scalafmtSbtCheck; it/scalafmtCheckAll"  # verify formatting, as CI does
 sbt "examples/runMain oauth4s.examples.CatsEffectExample"
 ```
@@ -55,8 +55,8 @@ builds and tests exactly the same; the build only adds the credentials when the 
 | `http/jdk`, `http/http4s`, `http/sttp` | `HttpClient[F]` per client |
 | `json/circe`, `json/zio`, `json/jsoniter` | `given JsonCodec` and the decoder bridge per JSON library |
 | `testkit` | `StubHttpClient`, `TestIssuer`, `FakeAuthorizationServer`; its tests hold the suites the modules above share |
-| `it` | an OpenID Connect login over real HTTP, and the examples of the README and the recipes, compiled on the next Scala release and run |
-| `examples` | one runnable main per runtime, each against `FakeAuthorizationServer` |
+| `it` | an OpenID Connect login over real HTTP, and the examples of the README, the guides and the recipes, compiled on the next Scala release and run |
+| `examples` | runnable mains for cats-effect, ZIO, `Try` and the providers |
 | `benchmarks` | JMH benchmarks of parsing and ID token verification |
 
 `core` has no dependencies and must keep having none. A new JSON library, runtime or HTTP client is a new module and a
@@ -73,7 +73,7 @@ new `given`, never a dependency of `core`.
   [`OAuthClientImpl`](core/src/main/scala/oauth4s/internal/OAuthClientImpl.scala). Every response document has one
   `fromJson` that returns `Either[OAuthError, ...]`.
 - **A new provider** is an object in `providers` with `config`, `apply`, `from` and a pure `profile(json)`, a case in
-  `ProvidersSpec`, and a row in the README table. Check the endpoints against the provider's documentation, not against
+  `ProvidersSpec`, and a section and two table rows in [docs/providers.md](docs/providers.md). Check the endpoints against the provider's documentation, not against
   another library. If the provider deviates in a way the knobs of `OAuthClientConfig` cannot express, add a knob, not a
   special case in the client.
 - **A new runtime** is a module with a `given Effect[F]`, an `XInstances` trait and object, and a spec that extends
@@ -94,15 +94,26 @@ implementation is held to it.
 
 ## Documentation
 
-- Every Scala block in [README.md](README.md) and [RECIPES.md](RECIPES.md) is copied from an example under
+| Where | What goes there |
+| --- | --- |
+| [README.md](README.md) | the landing page: what the library is, the quick start, a short tour, the choices and links. Keep it short |
+| [docs/](docs/README.md) | one guide per topic, with an index. Every behaviour, limit, default and refusal a user can meet is documented here |
+| [RECIPES.md](RECIPES.md) | answers that take more than one part of the library, with what to watch out for |
+| [DESIGN.md](DESIGN.md), [COMPATIBILITY.md](COMPATIBILITY.md), [SECURITY.md](SECURITY.md), [BENCHMARKS.md](BENCHMARKS.md), [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) | the reasons, the migration guides, the assumptions, the measurements, the gaps and the history |
+
+A new feature gets its text in the guide for its topic, and is mentioned in the README only if a first-time reader needs
+it. A guide links back to the README, starts with a working example, and then lists the details.
+
+- Every Scala block in the README, the guides and the recipes is copied from an example under
   `it/src/test/scala/oauth4s/it/docs`, which the `it` module compiles with the same warnings as the library.
-  `DocsItSpec` fails on a block that matches no example, whitespace aside, and on a dependency line whose version is
-  not the one `build.sbt` publishes. `RecipesItSpec` runs the recipes that do something, against
-  `FakeAuthorizationServer`. Change the example and the block together.
+  `DocsItSpec` fails on a block that matches no example, whitespace aside, on a dependency line whose version is not the
+  one `build.sbt` publishes, on a guide the index does not list, and on a link to a file or a heading that is not there.
+  `RecipesItSpec` runs the recipes that do something, against `FakeAuthorizationServer`. Change the example and the block
+  together.
 - There is no documentation site in this repository. [oss.sendline.now/oauth4s](https://oss.sendline.now/oauth4s/) is
-  built in its own repository from [README.md](README.md) and the files it links: every H2 section of the README is a
-  page, and a heading that is renamed there has to be renamed in that site's configuration. Link between the documents
-  with relative paths.
+  built in its own repository from a released tag of this one, and its configuration names the files and the README
+  sections it takes. A guide that is added, renamed or removed has to be changed there too, when the site moves to the
+  next tag. Link between the documents with relative paths.
 - The logos in `logos/` are generated by the same repository (`tools/brand.mjs`). Do not edit them by hand.
 - A fact about a provider — an endpoint, a scope, the shape of a response — comes from the provider's documentation,
   and [COMPATIBILITY.md](COMPATIBILITY.md) says when it was last checked. Update the date when you check again.
@@ -110,9 +121,9 @@ implementation is held to it.
   verification changes.
 
 The code carries no comments and no scaladoc. Where the logic is subtle enough to need explaining, the explanation
-belongs in [README.md](README.md), [DESIGN.md](DESIGN.md) or [COMPATIBILITY.md](COMPATIBILITY.md), not in a comment
+belongs in a [guide](docs/README.md), [DESIGN.md](DESIGN.md) or [COMPATIBILITY.md](COMPATIBILITY.md), not in a comment
 nobody reading the docs will find. The examples under `it/…/docs` are the exception: their comments are the captions
-of the README.
+of the documentation.
 
 ## Formatting
 
@@ -124,8 +135,9 @@ the existing code already does; match it.
 
 1. Update `version` in `build.sbt` and `CHANGELOG.md`.
 2. `sbt "testOnly *"`, `sbt "it/testOnly *"` and `sbt "scalafmtCheckAll; scalafmtSbtCheck; it/scalafmtCheckAll"`.
-3. `sbt publishSigned` (stages to Sonatype), then `sonatypeReleaseAll` once the staging repository is validated.
-4. Tag the commit `vX.Y.Z` and publish the GitHub release with the changelog section.
+3. Merge the release branch once CI is green, tag the merge commit `vX.Y.Z` and publish the GitHub release.
+4. `sbt publishSigned` signs into `target/sona-staging`, and `sbt sonaRelease` uploads everything in that folder to Maven
+   Central, so clear an older version out of it first.
 
-`mimaPreviousArtifacts` is empty until the first release; after that, add the released version to
+`mimaPreviousArtifacts` is empty until the first release of a major version; after that, add the released version to
 `binaryCompatibleWith` and let `mimaReportBinaryIssues` guard the public API.

@@ -173,4 +173,4 @@ a sandbox a build can sign in to. Three things could not be confirmed from docum
 - **X does not document the JSON of its token response.** It is read as an RFC 6749 response, which is what the
   metadata implies.
 - **Apple does not document PKCE.** It is off for Apple; the client secret and the nonce are what protect that flow.
-- **Facebook documents its token request as a `GET`.** See [known gaps](README.md#known-gaps).
+- **Facebook documents its token request as a `GET`.** See [known gaps](ROADMAP.md#known-gaps).

@@ -23,7 +23,7 @@ given, and it does not defend against a compromised application. The assumptions
 | An ID token was signed by the issuer's key | `JwtVerifier` verifies the signature against the JWKS, refuses `crit` headers, weak keys and `alg` values outside the allowed set |
 | An ID token is current and meant for this client | `OidcClient` requires `iss`, `sub`, `aud`, `exp` and `iat`, and checks `azp`, `nonce` and `at_hash` |
 | The profile is about the user who signed in | `userInfo` and `Provider.login` compare the subject with the one of the ID token |
-| A token request goes where it was sent | the adapters do not follow redirects; see the [HTTP clients](README.md#http-clients) for http4s |
+| A token request goes where it was sent | the adapters do not follow redirects; see the [HTTP clients](docs/http-clients.md#what-every-client-keeps-to) for http4s |
 | A response is of a reasonable size | `HttpClient.MaxBodyBytes`, one mebibyte |
 | A secret does not end up in a log by accident | secrets, tokens, codes, `state`, requests and responses are masked in `toString`; error messages do not repeat a server's text |
 
@@ -35,7 +35,7 @@ given, and it does not defend against a compromised application. The assumptions
   the raw string, and so do `HttpRequest.url`, `HttpRequest.body` and `OAuthError.details`. If your application or your
   HTTP client logs them, the token is in the log. Instagram's token exchange has the secret in its URL.
 - **Accounts linked by email.** Two providers that report the same address have not proved that it is the same person.
-  See [the providers](README.md#providers).
+  See [Profiles and accounts](docs/providers.md#profiles-and-accounts).
 - **Who owns the hosts in a metadata document.** Discovery checks that the document speaks for the issuer you asked. It
   cannot tell whether every endpoint in it belongs to the same owner.
 - **Token storage.** The library does not persist tokens. Where a refresh token lives, how it is encrypted, and who can
