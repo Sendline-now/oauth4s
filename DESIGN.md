@@ -2,7 +2,7 @@
 
 [← back to the README](README.md)
 
-Why `oauth4s` is shaped the way it is. The README says what the API does. This page says what was chosen, what was
+Why `oauth4s` is shaped the way it is. The [guides](docs/README.md) say what the API does. This page says what was chosen, what was
 rejected and what each choice costs.
 
 * [Principles](#principles)
@@ -257,7 +257,7 @@ followed, a refused connection is a `Transport`. The HTTP suite runs against
 a form encoded with the wrong space or a header that was never sent fails a test instead of a production login.
 
 The integration tests compile on the next Scala release, so a deprecation becomes a red build before it becomes an
-error. They also hold the documentation: every Scala block in the README and the recipes is a fragment of a file the
+error. They also hold the documentation: every Scala block in the README, the guides and the recipes is a fragment of a file the
 `it` module compiles, and the recipes are run.
 
 ## Deliberately not done

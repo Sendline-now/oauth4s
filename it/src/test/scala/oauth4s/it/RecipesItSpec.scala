@@ -10,9 +10,11 @@ import org.scalatest.matchers.should.Matchers
 
 import oauth4s.*
 import oauth4s.json.Json
+import oauth4s.it.docs.tour
 import oauth4s.providers.Provider
 import oauth4s.http.jdk.JdkHttpClient
 import oauth4s.http.{HttpClient, HttpResponse}
+import oauth4s.it.docs.firstrun.Main as FirstRun
 import oauth4s.it.docs.recipes.signin.SignIn
 import oauth4s.it.docs.recipes.fresh.withToken
 import oauth4s.it.docs.recipes.sessions.Sessions
@@ -41,6 +43,20 @@ final class RecipesItSpec extends AnyWordSpec, Matchers, BeforeAndAfterAll:
         Map("grant_type" -> "client_credentials", "scope" -> "read", "client_id" -> "client-1"),
         "user-1",
       )
+    }
+  }
+
+  "the first run and the tour" should {
+    "sign a user in against the fake server, and answer a refusal with its message" in {
+      val program =
+        for
+          _       <- FirstRun.run
+          oidc    <- OidcClient.discover[IO](server.issuer, server.clientId, ClientAuthentication.SecretBasic(server.clientSecret))
+          subject <- tour.signedIn(server, oidc, redirect)
+          refused <- tour.answer(IO.raiseError(OAuthError.StateMismatch.toThrowable))
+        yield (subject, refused)
+
+      program.unsafeRunSync() shouldBe ("user-1", OAuthError.StateMismatch.message)
     }
   }
 

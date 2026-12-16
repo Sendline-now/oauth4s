@@ -33,7 +33,7 @@ request, about thirty thousand verifications per second per core. ES256 tokens c
 that is the nature of the two algorithms, not of the library.
 
 **Nothing is cached that you did not ask to be cached.** The provider's key set is fetched once and kept
-(see [the provider's keys](README.md#the-providers-keys)), together with the public keys built from it.
+(see [the provider's keys](docs/openid-connect.md#the-providers-keys)), together with the public keys built from it.
 
 The table was measured on 1.0.1, which built the public key again for each verification and parsed a token twice. 2.0.0
 does neither, and has not been measured on the same terms.
