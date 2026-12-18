@@ -246,9 +246,16 @@ is not covered yet, and the gaps to know about, are in **[ROADMAP.md](ROADMAP.md
 
 ## Benchmarks
 
-An OAuth client waits for the network, so the library is rarely what you notice. The one step with a cost worth naming
-is the RSA signature of an ID token: about 30 µs per verification on a desktop core. The numbers, and which release they
-were measured on, are in **[BENCHMARKS.md](BENCHMARKS.md)**.
+An API verifies a bearer token on every request, so that is where the library's own cost adds up. `oauth4s` is measured
+against Nimbus JOSE+JWT, jose4j, auth0 java-jwt and jwt-scala on the same tokens and keys, and against the Nimbus OAuth
+2.0 SDK and sttp-oauth2 on a live authorization server. One call, lower is better:
+
+<!-- report:headline -->
+<!-- /report -->
+
+<!-- after the run: one sentence on the headline, with its numbers -->
+The other libraries, the JSON codecs, the HTTP clients, the runtimes and how it was measured are in
+**[BENCHMARKS.md](BENCHMARKS.md)**.
 
 ## Design notes
 

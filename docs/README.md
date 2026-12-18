@@ -38,6 +38,6 @@ the rest can be read in any order.
 * [COMPATIBILITY.md](../COMPATIBILITY.md): the compatibility policy, the migration guides, the specifications implemented.
 * [DESIGN.md](../DESIGN.md): why the API has the shape it has.
 * [SECURITY.md](../SECURITY.md): what the library enforces, what it leaves to you, and how to report a problem.
-* [BENCHMARKS.md](../BENCHMARKS.md): the JMH suite and its results.
+* [BENCHMARKS.md](../BENCHMARKS.md): what verifying a token and getting one cost next to other libraries, and how it was measured.
 * [ROADMAP.md](../ROADMAP.md): known gaps and what is planned.
 * [examples/](../examples/src/main/scala/oauth4s/examples): runnable applications.
