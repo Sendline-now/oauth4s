@@ -52,7 +52,7 @@ jobs:
         run: sbt "it/testOnly *"
 
       - name: Compile benchmarks
-        run: sbt "benchmarks / Compile / compile"
+        run: sbt "benchmarks/compile; clientBenchmarks/compile"
 
       - name: Run examples
         shell: bash
