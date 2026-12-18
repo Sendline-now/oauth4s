@@ -6,19 +6,18 @@ What it costs `oauth4s` to verify a token next to Nimbus JOSE+JWT, jose4j, auth0
 a token from an authorization server next to the Nimbus OAuth 2.0 SDK and sttp-oauth2, and what its JSON codecs, HTTP
 clients and runtimes cost. Every number here is the time or the memory of **one operation, so lower is better**.
 
-<!-- after the run: put the numbers of the chart into the alt text: the time to verify an RS256 and an ES256 token with each library -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/charts/verify-dark.svg">
-  <img src="benchmarks/charts/verify-light.svg" width="480" alt="Time to verify one RS256 token and one ES256 token with oauth4s, Nimbus JOSE+JWT, jose4j, auth0 java-jwt and jwt-scala">
+  <img src="benchmarks/charts/verify-light.svg" width="480" alt="Time to verify one RS256 token: oauth4s 23.7 µs, Nimbus JOSE+JWT 31.7 µs, jose4j 31.2 µs, auth0 java-jwt 22.3 µs, jwt-scala 23.9 µs. One ES256 token: oauth4s 348 µs, Nimbus JOSE+JWT 346 µs, jose4j 347 µs, auth0 java-jwt 348 µs, jwt-scala 343 µs">
 </picture>
 
-<!-- after the run: four bold bullets, each with its numbers:
-* the time and the memory to verify an RS256 access token with oauth4s, next to the fastest and the slowest of the others;
-* the same for ES256, and how ES256 compares with RS256;
-* a token request with client credentials: oauth4s next to the Nimbus OAuth 2.0 SDK and sttp-oauth2, in time and in memory,
-  and how much of the time is the server;
-* the built-in JSON codec next to circe, zio-json and jsoniter-scala on the claims of a token.
--->
+* **Verifying an RS256 access token takes 23.7 µs and 22 KB with `oauth4s`**, a quarter less than Nimbus JOSE+JWT and
+  jose4j, 31 to 32 µs. auth0 java-jwt is the fastest at 22.3 µs and 17 KB, with keys built for it in advance.
+* **ES256 takes about 345 µs with every library**, fifteen times RS256. That is the JDK's ECDSA, not the library.
+* **Getting a token with client credentials takes 0.80 ms with `oauth4s`**, the same as sttp-oauth2. The Nimbus OAuth 2.0
+  SDK is the fastest, 0.69 ms. `oauth4s` allocates the least: 32 KB against 54 and 60 KB.
+* **The built-in JSON codec reads a token's header and claims in 1.4 µs**, between jsoniter-scala, 1.1 µs, and circe,
+  1.8 µs. Next to the 22 µs of the signature, the difference is about 1%.
 
 On this page:
 
@@ -67,25 +66,42 @@ different key under the same `kid`, one for another audience, one from another i
 Time:
 
 <!-- report:verify-time -->
+
+| Operation | **oauth4s** | Nimbus JOSE+JWT | jose4j | auth0 java-jwt | jwt-scala |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Verify an RS256 token, 2048-bit key | 23.7 µs | 31.7 µs | 31.2 µs | 22.3 µs | 23.9 µs |
+| Verify an ES256 token, P-256 key | 348 µs | 346 µs | 347 µs | 348 µs | 343 µs |
+| Read a new key set, then verify an RS256 token | 25.7 µs | 37.0 µs | 46.9 µs | — | 29.3 µs |
+
 <!-- /report -->
 
 Memory allocated in the JVM:
 
 <!-- report:verify-memory -->
+
+| Operation | **oauth4s** | Nimbus JOSE+JWT | jose4j | auth0 java-jwt | jwt-scala |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Verify an RS256 token, 2048-bit key | 22.3 KB | 35.6 KB | 115 KB | 17.4 KB | 28.6 KB |
+| Verify an ES256 token, P-256 key | 42.0 KB | 55.8 KB | 136 KB | 37.7 KB | 53.0 KB |
+| Read a new key set, then verify an RS256 token | 40.6 KB | 52.0 KB | 241 KB | — | 46.8 KB |
+
 <!-- /report -->
 
 ### What to take from it
 
 * **Most of the time is the signature, and every library leaves it to the JDK.** All five check it with
   `java.security.Signature`, so the differences between the columns are what each library does around it: reading the
-  JSON, finding the key and checking the claims.
-  <!-- after the run: say how much of oauth4s's time is not the signature, using "Token header and claims" in "JSON codecs" -->
-* <!-- after the run: say how ES256 compares with RS256 for every library, and that it is the algorithm, not the library -->
-* <!-- after the run: compare the memory: which library allocates the least per token, and how oauth4s compares -->
+  JSON, finding the key and checking the claims. For `oauth4s` the JSON part is 1.4 µs, about 6% of the 23.7 µs (see
+  "Token header and claims" in [JSON codecs](#json-codecs)). auth0 java-jwt, `oauth4s` and jwt-scala are within 1.6 µs of
+  each other; Nimbus JOSE+JWT and jose4j take 8 µs more.
+* **ES256 costs every library the same, about 345 µs**, fifteen times RS256. The JDK verifies an ECDSA signature much
+  more slowly than an RSA one, and that cost hides every difference between the libraries.
+* **auth0 java-jwt allocates the least**, 17 KB per RS256 token, then `oauth4s` with 22 KB, jwt-scala with 29 KB and Nimbus
+  JOSE+JWT with 36 KB. jose4j allocates 115 KB, five times `oauth4s`.
 * **The last row happens once per key set, not once per request.** It is what a service pays when the provider rotates
   its keys: it reads the new key set, builds a Java key from the JWK, and verifies the first token. `oauth4s` keeps the
-  key it built in the `Jwk`, so the next token signed by that key costs what the first row says.
-  <!-- after the run: say which library is the fastest on this row, and by how much -->
+  key it built in the `Jwk`, so the next token signed by that key costs what the first row says. `oauth4s` is the
+  fastest here, 25.7 µs, against 29.3 µs with jwt-scala, 37.0 µs with Nimbus JOSE+JWT and 46.9 µs with jose4j.
 
 ## Getting a token from the server
 
@@ -118,19 +134,36 @@ All of them keep the connection open between calls. The Nimbus SDK uses `HttpURL
 Time:
 
 <!-- report:clients-time -->
+
+| Operation | Nimbus OAuth 2.0 SDK | sttp-oauth2 | **oauth4s**, `Try` | **oauth4s**, cats-effect | **oauth4s**, ZIO |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Get a token with client credentials | 0.69 ms | 0.81 ms | 0.80 ms | 0.84 ms | 0.86 ms |
+| Refresh a token | 0.65 ms | 0.76 ms | 0.79 ms | 0.84 ms | 0.84 ms |
+
 <!-- /report -->
 
 Memory allocated in the JVM:
 
 <!-- report:clients-memory -->
+
+| Operation | Nimbus OAuth 2.0 SDK | sttp-oauth2 | **oauth4s**, `Try` | **oauth4s**, cats-effect | **oauth4s**, ZIO |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Get a token with client credentials | 60.0 KB | 54.3 KB | 31.9 KB | 33.9 KB | 33.9 KB |
+| Refresh a token | 60.8 KB | 51.6 KB | 32.6 KB | 34.7 KB | 34.6 KB |
+
 <!-- /report -->
 
 ### What to take from it
 
 * **Most of the time is the server.** It signs an RSA token for every request, and the client has little left to win.
-  <!-- after the run: say how close the clients are in time, and which one is the fastest -->
-* <!-- after the run: compare the memory, which leaves the server out: oauth4s next to the Nimbus SDK and sttp-oauth2 -->
-* <!-- after the run: say what running each call through cats-effect or ZIO adds next to `Try` -->
+* **The Nimbus OAuth 2.0 SDK is the fastest, by about 0.1 ms.** It takes 0.69 ms for client credentials and 0.65 ms for
+  a refresh. `oauth4s` on `Try` and sttp-oauth2 take 0.76 to 0.81 ms. The two of them send through the JDK's
+  `HttpClient`, which is asynchronous inside even for a blocking call; the Nimbus SDK sends through the blocking
+  `HttpURLConnection`.
+* **`oauth4s` allocates the least**, 32 to 33 KB per call, about half of the Nimbus SDK's 60 KB and 60% of
+  sttp-oauth2's 52 to 54 KB. The memory leaves the server out, so this difference stays on any network.
+* **cats-effect and ZIO add 0.04 to 0.06 ms** to a call next to `Try`, and 2 KB: the time to start the effect and wait
+  for its result from a plain thread.
 * **A network makes these differences smaller.** Here the server is on the same machine. The memory stays the same
   wherever the server is.
 
@@ -151,14 +184,28 @@ Each library keeps the ID token as text here. Verifying it is the first part of 
 Time:
 
 <!-- report:documents-time -->
+
+| Document | **oauth4s** | Nimbus OAuth 2.0 SDK | sttp-oauth2 |
+| --- | ---: | ---: | ---: |
+| Token response with an ID token | 1.50 µs | 1.30 µs | 1.22 µs |
+| Discovery document of 30 fields | 5.71 µs | 9.18 µs | — |
+
 <!-- /report -->
 
 Memory allocated in the JVM:
 
 <!-- report:documents-memory -->
+
+| Document | **oauth4s** | Nimbus OAuth 2.0 SDK | sttp-oauth2 |
+| --- | ---: | ---: | ---: |
+| Token response with an ID token | 5.73 KB | 5.23 KB | 4.05 KB |
+| Discovery document of 30 fields | 18.4 KB | 19.8 KB | — |
+
 <!-- /report -->
 
-<!-- after the run: one or two sentences on what stands out, with numbers -->
+`oauth4s` reads the discovery document in 5.7 µs, 40% less than the Nimbus SDK's 9.2 µs. It is the slowest on the token
+response, 1.50 µs against 1.30 and 1.22 µs, and sttp-oauth2 allocates the least there. Both happen far less often than
+a request, so none of it shows next to the 0.7 ms of a round trip.
 
 ## JSON codecs
 
@@ -174,14 +221,32 @@ Memory allocated in the JVM:
 Time:
 
 <!-- report:codecs-time -->
+
+| Codec | Token header and claims | Token response | Key set | Discovery document |
+| --- | ---: | ---: | ---: | ---: |
+| **Built-in** | 1.41 µs | 1.57 µs | 1.88 µs | 5.70 µs |
+| circe | 1.79 µs | 1.70 µs | 2.62 µs | 7.21 µs |
+| zio-json | 2.02 µs | 3.25 µs | 3.12 µs | 7.86 µs |
+| jsoniter-scala | 1.07 µs | 0.97 µs | 1.67 µs | 5.16 µs |
+
 <!-- /report -->
 
 Memory allocated in the JVM:
 
 <!-- report:codecs-memory -->
+
+| Codec | Token header and claims | Token response | Key set | Discovery document |
+| --- | ---: | ---: | ---: | ---: |
+| **Built-in** | 12.8 KB | 5.73 KB | 11.5 KB | 18.2 KB |
+| circe | 15.2 KB | 6.64 KB | 16.9 KB | 24.3 KB |
+| zio-json | 16.5 KB | 12.9 KB | 17.1 KB | 29.8 KB |
+| jsoniter-scala | 12.1 KB | 7.65 KB | 13.3 KB | 20.6 KB |
+
 <!-- /report -->
 
-<!-- after the run: say how the built-in codec compares with the fastest of the three, and whether it matters next to a signature -->
+jsoniter-scala is the fastest on every document, 10 to 40% ahead of the built-in codec, which is second on all four.
+circe and zio-json are slower than the built-in codec and allocate more. On a verification the gap
+between the built-in codec and jsoniter-scala is 0.3 µs, about 1% of an RS256 signature.
 
 The reason to import a JSON library's codec is to decode your own types with its decoders, and to have one parser in the
 process instead of two, more than speed.
@@ -198,14 +263,28 @@ The same two operations as above, on cats-effect:
 Time:
 
 <!-- report:http-time -->
+
+| Operation | JDK `HttpClient` | http4s Ember | sttp, `HttpClient` backend |
+| --- | ---: | ---: | ---: |
+| Get a token with client credentials | 0.84 ms | 0.87 ms | 0.85 ms |
+| Refresh a token | 0.84 ms | 0.88 ms | 0.86 ms |
+
 <!-- /report -->
 
 Memory allocated in the JVM:
 
 <!-- report:http-memory -->
+
+| Operation | JDK `HttpClient` | http4s Ember | sttp, `HttpClient` backend |
+| --- | ---: | ---: | ---: |
+| Get a token with client credentials | 33.9 KB | 126 KB | 61.2 KB |
+| Refresh a token | 34.7 KB | 127 KB | 61.8 KB |
+
 <!-- /report -->
 
-<!-- after the run: say which client is the fastest and which allocates the least, and that the choice should follow the client the application already has -->
+The three are within 0.04 ms of each other, with `JdkHttpClient` the fastest. It also allocates the least, 34 KB against
+61 KB through sttp and 126 KB through Ember. Use the client the application already has: one connection pool is worth
+more than these differences.
 
 ## Choosing a runtime
 
@@ -215,15 +294,27 @@ operations as above, with `JdkHttpClient`:
 Time:
 
 <!-- report:runtimes-time -->
+
+| Operation | `Try` | cats-effect | ZIO | rapid | Kyo |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Get a token with client credentials | 0.80 ms | 0.84 ms | 0.86 ms | 0.79 ms | 0.86 ms |
+| Refresh a token | 0.79 ms | 0.84 ms | 0.84 ms | 0.79 ms | 0.87 ms |
+
 <!-- /report -->
 
 Memory allocated in the JVM:
 
 <!-- report:runtimes-memory -->
+
+| Operation | `Try` | cats-effect | ZIO | rapid | Kyo |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Get a token with client credentials | 31.9 KB | 33.9 KB | 33.9 KB | 32.4 KB | 35.7 KB |
+| Refresh a token | 32.6 KB | 34.7 KB | 34.6 KB | 33.1 KB | 36.6 KB |
+
 <!-- /report -->
 
-* If your application already uses a runtime, stay with it.
-  <!-- after the run: say how large the differences are next to the round trip -->
+* If your application already uses a runtime, stay with it. The five are within 0.08 ms of each other, a tenth of the
+  round trip, and within 5 KB.
 * `Try` needs no runtime at all and blocks the calling thread.
 * These are calls one at a time. They say nothing about how a runtime schedules thousands of fibers.
 
@@ -244,14 +335,14 @@ of the second table every time; one that keeps a `TokenSource` pays it once per 
 
 ## How it was measured
 
-<!-- after the run: the dates of the run -->
-Measured with [JMH](https://github.com/openjdk/jmh). The code is in [benchmarks](benchmarks/src/main/scala/oauth4s/benchmarks):
+Measured with [JMH](https://github.com/openjdk/jmh) on December 18, 2026. The code is in [benchmarks](benchmarks/src/main/scala/oauth4s/benchmarks):
 `VerifyBenchmark` and `KeySetBenchmark` for verifying tokens and `CodecBenchmark` for the codecs; and in
 [benchmarks/client](benchmarks/client/src/main/scala/oauth4s/benchmarks): `ClientBenchmark` for the server, the HTTP
 clients and the runtimes, and `DocumentBenchmark` for the documents.
 
 * One call at a time, from one thread. Each number is the mean of 3 JVMs with 5 iterations each, after a warmup.
-* <!-- after the run: the largest JMH 99.9% error as a share of the score, for the token suites and for the client suite. Read smaller differences as none. -->
+* JMH's 99.9% error is 2 to 3% of the score on the median and at most 7% in the token and codec suites, and 2.5% on the
+  median and at most 6% in the client suite. Read smaller differences as none.
 * Each benchmark first checks that every library gives the right answer, and the token benchmarks that every library
   refuses the four bad tokens.
 * The memory is what the client allocates in the JVM. It leaves out the server.
@@ -259,9 +350,9 @@ clients and the runtimes, and `DocumentBenchmark` for the documents.
 
 | | |
 | --- | --- |
-| Machine | <!-- after the run: CPU, RAM, OS --> |
+| Machine | Intel Core i7-13700KF, 64 GB, Windows 11 with WSL 2: Ubuntu 24.04, 24 CPUs and 31 GB, Docker 29.10.2 |
 | Server | mock-oauth2-server 8.1.0 |
-| JVM | <!-- after the run: the JDK from java.txt -->, G1, a 1 GB heap |
+| JVM | Temurin 25.0.5.1+2, G1, a 1 GB heap |
 | Token libraries | Nimbus JOSE+JWT 10.11.1, jose4j 0.9.7, auth0 java-jwt 4.6.2, jwt-scala 12.0.1 (`jwt-circe`) |
 | OAuth clients | Nimbus OAuth 2.0 SDK 11.39.1, sttp-oauth2 0.21.0 with circe |
 | JSON | circe 0.14.17, zio-json 1.1.3, jsoniter-scala 2.45.0 |
