@@ -24,6 +24,13 @@ object Dependencies {
     val jsoniter = "2.45.0"
 
     val scalatest = "3.2.20"
+
+    val nimbusJose  = "10.11.1"
+    val nimbusOauth = "11.39.1"
+    val jose4j      = "0.9.7"
+    val javaJwt     = "4.6.2"
+    val jwtScala    = "12.0.1"
+    val sttpOauth2  = "0.21.0"
   }
 
   object Cats {
@@ -76,6 +83,22 @@ object Dependencies {
       "com.github.plokhotnyuk.jsoniter-scala" %% "jsoniter-scala-core"   % Versions.jsoniter,
       "com.github.plokhotnyuk.jsoniter-scala" %% "jsoniter-scala-macros" % Versions.jsoniter % Test,
     )
+  }
+
+  object Benchmarks {
+    val nimbusJose  = "com.nimbusds"          % "nimbus-jose-jwt"   % Versions.nimbusJose
+    val nimbusOauth = "com.nimbusds"          % "oauth2-oidc-sdk"   % Versions.nimbusOauth
+    val jose4j      = "org.bitbucket.b_c"     % "jose4j"            % Versions.jose4j
+    val javaJwt     = "com.auth0"             % "java-jwt"          % Versions.javaJwt
+    val jwtScala    = "com.github.jwt-scala" %% "jwt-circe"         % Versions.jwtScala
+    val sttpOauth2  = "org.polyvariant"      %% "sttp-oauth2"       % Versions.sttpOauth2
+    val sttpCirce   = "org.polyvariant"      %% "sttp-oauth2-circe" % Versions.sttpOauth2
+
+    val sttpCats    = "com.softwaremill.sttp.client4" %% "cats"                % Versions.sttp
+    val emberClient = "org.http4s"                    %% "http4s-ember-client" % Versions.http4s
+
+    val tokens: Seq[ModuleID]  = Seq(nimbusJose, jose4j, javaJwt, jwtScala)
+    val clients: Seq[ModuleID] = Seq(nimbusOauth, sttpOauth2, sttpCirce, sttpCats, emberClient)
   }
 
   object Testing {
