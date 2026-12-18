@@ -272,9 +272,23 @@ lazy val benchmarks = project
   .settings(commonSettings)
   .settings(aggregateSettings)
   .settings(
-    name := "oauth4s-benchmarks"
+    name := "oauth4s-benchmarks",
+    Jmh / dependencyClasspath += Attributed.blank((Compile / packageBin).value),
+    libraryDependencies ++= Dependencies.Benchmarks.tokens,
   )
-  .dependsOn(core, jwt, circe, testkit)
+  .dependsOn(core, jwt, circe, zioJson, jsoniter)
+
+lazy val clientBenchmarks = project
+  .in(file("benchmarks/client"))
+  .enablePlugins(JmhPlugin)
+  .settings(commonSettings)
+  .settings(aggregateSettings)
+  .settings(
+    name := "oauth4s-client-benchmarks",
+    Jmh / dependencyClasspath += Attributed.blank((Compile / packageBin).value),
+    libraryDependencies ++= Dependencies.Benchmarks.clients,
+  )
+  .dependsOn(benchmarks, jdkHttp, http4s, sttp, cats, zio, kyo, rapid)
 
 lazy val root = project
   .in(file("."))
@@ -283,4 +297,4 @@ lazy val root = project
   .settings(
     name := "oauth4s"
   )
-  .aggregate(core, jwt, oidc, providers, http, runtime, json, testkit, examples, benchmarks)
+  .aggregate(core, jwt, oidc, providers, http, runtime, json, testkit, examples, benchmarks, clientBenchmarks)
