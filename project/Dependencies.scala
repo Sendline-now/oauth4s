@@ -9,7 +9,7 @@ object Dependencies {
     val catsEffect        = "3.7.1"
     val catsEffectTesting = "1.8.0"
 
-    val zio = "2.1.27"
+    val zio = "2.1.28"
 
     val kyo = "1.0.0-RC7"
 
@@ -17,7 +17,7 @@ object Dependencies {
 
     val http4s = "0.23.39"
 
-    val sttp = "4.1.4"
+    val sttp = "4.1.6"
 
     val circe    = "0.14.17"
     val zioJson  = "1.1.3"

@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-12-19
+
+Binary compatible with 2.0.0, which MiMa checks.
+
+### Changed
+
+- sttp client 4.1.6 and ZIO 2.1.28. The build uses sbt 2.1.3.
+- Releases are published from a `v*` tag by GitHub Actions.
+
 ## [2.0.0] - 2026-12-14
 
 Not source compatible with 1.x in places; [COMPATIBILITY.md](COMPATIBILITY.md#upgrading-from-101-to-200) has the
