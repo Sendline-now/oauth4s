@@ -45,6 +45,10 @@ What an OAuth client needs from a transport is the same for all three:
 The JDK client sends with `sendAsync` and waits through `Effect.fromCompletableFuture`. cats-effect, ZIO and Kyo
 suspend the fiber without holding a thread; `Try` and rapid block one, which on rapid is a virtual thread.
 
+`JdkHttpClient()` builds its client without a thread pool of its own. The answer is completed on the client's selector
+thread and the runtime carries on from there on its own threads, so no code of yours runs on the selector. A client you
+pass to `JdkHttpClient.from` keeps the executor you built it with.
+
 ## A client of your own
 
 `HttpClient[F]` is one method, so a client the library has no module for, or a wrapper around one it has, is short:

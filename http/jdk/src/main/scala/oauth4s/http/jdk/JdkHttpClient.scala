@@ -5,7 +5,7 @@ import java.time.Duration
 import java.nio.charset.StandardCharsets
 import java.net.http.HttpClient.Redirect
 import java.net.http.HttpRequest.{BodyPublisher, BodyPublishers}
-import java.util.concurrent.{CompletableFuture, CompletionException, TimeUnit}
+import java.util.concurrent.{CompletableFuture, CompletionException, Executor, TimeUnit}
 import java.net.http.{HttpClient as JavaHttpClient, HttpRequest as JavaHttpRequest, HttpResponse as JavaHttpResponse}
 
 import scala.concurrent.duration.{FiniteDuration, SECONDS}
@@ -18,8 +18,10 @@ import scala.jdk.CollectionConverters.given
 object JdkHttpClient:
   val DefaultTimeout: FiniteDuration = FiniteDuration(30, SECONDS)
 
+  private val Inline: Executor = _.run()
+
   def apply[F[*]](timeout: FiniteDuration = DefaultTimeout, maxBodyBytes: Int = HttpClient.MaxBodyBytes)(using Effect[F]): HttpClient[F] =
-    from(JavaHttpClient.newBuilder().connectTimeout(Duration.ofMillis(timeout.toMillis)).build(), timeout, maxBodyBytes)
+    from(JavaHttpClient.newBuilder().connectTimeout(Duration.ofMillis(timeout.toMillis)).executor(Inline).build(), timeout, maxBodyBytes)
 
   def from[F[*]](client: JavaHttpClient, timeout: FiniteDuration = DefaultTimeout, maxBodyBytes: Int = HttpClient.MaxBodyBytes)(using
       F: Effect[F]
