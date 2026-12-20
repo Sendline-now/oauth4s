@@ -4,23 +4,23 @@
 <text x="0" y="26" font-size="15" font-weight="600" fill="#f1f3f5">Time for one token</text>
 <text x="164" y="54" text-anchor="end" font-size="15" font-weight="600" fill="#f1f3f5">oauth4s</text>
 <path d="M176 40h228.0a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#a892f0"/>
-<text x="416.0" y="54" font-size="15" font-weight="600" fill="#f1f3f5">845 µs</text>
+<text x="416.0" y="54" font-size="15" font-weight="600" fill="#f1f3f5">799 µs</text>
 <text x="164" y="84" text-anchor="end" font-size="15" fill="#f1f3f5">Nimbus OAuth 2.0 SDK</text>
-<path d="M176 70h185.4a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#667382"/>
-<text x="373.4" y="84" font-size="15" fill="#f1f3f5">690 µs</text>
+<path d="M176 70h189.4a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#667382"/>
+<text x="377.4" y="84" font-size="15" fill="#f1f3f5">666 µs</text>
 <text x="164" y="114" text-anchor="end" font-size="15" fill="#f1f3f5">sttp-oauth2</text>
-<path d="M176 100h218.3a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#667382"/>
-<text x="406.3" y="114" font-size="15" fill="#f1f3f5">810 µs</text>
+<path d="M176 100h223.8a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#667382"/>
+<text x="411.8" y="114" font-size="15" fill="#f1f3f5">784 µs</text>
 <path d="M176 36V122" stroke="#3f4a57"/>
 <text x="0" y="164" font-size="15" font-weight="600" fill="#f1f3f5">Memory allocated on the way</text>
 <text x="164" y="192" text-anchor="end" font-size="15" font-weight="600" fill="#f1f3f5">oauth4s</text>
-<path d="M176 178h127.2a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#a892f0"/>
-<text x="315.2" y="192" font-size="15" font-weight="600" fill="#f1f3f5">33.9 KB</text>
+<path d="M176 178h125.4a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#a892f0"/>
+<text x="313.4" y="192" font-size="15" font-weight="600" fill="#f1f3f5">33.5 KB</text>
 <text x="164" y="222" text-anchor="end" font-size="15" fill="#f1f3f5">Nimbus OAuth 2.0 SDK</text>
 <path d="M176 208h228.0a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#667382"/>
 <text x="416.0" y="222" font-size="15" fill="#f1f3f5">60.0 KB</text>
 <text x="164" y="252" text-anchor="end" font-size="15" fill="#f1f3f5">sttp-oauth2</text>
-<path d="M176 238h205.9a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#667382"/>
-<text x="393.9" y="252" font-size="15" fill="#f1f3f5">54.3 KB</text>
+<path d="M176 238h206.6a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#667382"/>
+<text x="394.6" y="252" font-size="15" fill="#f1f3f5">54.4 KB</text>
 <path d="M176 174V260" stroke="#3f4a57"/>
 </svg>
