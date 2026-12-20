@@ -254,14 +254,14 @@ against Nimbus JOSE+JWT, jose4j, auth0 java-jwt and jwt-scala on the same tokens
 
 | Time and memory of one call | **oauth4s** | Nimbus |
 | --- | ---: | ---: |
-| Verify an RS256 token | 23.7 µs, 22.3 KB | 31.7 µs, 35.6 KB |
-| Verify an ES256 token | 348 µs, 42.0 KB | 346 µs, 55.8 KB |
-| Get a token with client credentials | 845 µs, 33.9 KB | 690 µs, 60.0 KB |
+| Verify an RS256 token | 22.3 µs, 22.3 KB | 31.1 µs, 35.7 KB |
+| Verify an ES256 token | 337 µs, 41.9 KB | 344 µs, 55.6 KB |
+| Get a token with client credentials | 799 µs, 33.5 KB | 666 µs, 60.0 KB |
 
 <!-- /report -->
 
 `oauth4s` verifies an RS256 token a quarter faster than Nimbus with a third less memory, and ES256 costs both the same,
-because the JDK's ECDSA takes nearly all of it. Nimbus gets a token about 0.15 ms faster here on cats-effect; `oauth4s`
+because the JDK's ECDSA takes nearly all of it. Nimbus gets a token about 0.13 ms faster here on cats-effect; `oauth4s`
 allocates half as much.
 The other libraries, the JSON codecs, the HTTP clients, the runtimes and how it was measured are in
 **[BENCHMARKS.md](BENCHMARKS.md)**.

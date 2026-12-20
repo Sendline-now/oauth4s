@@ -3,36 +3,36 @@
 <desc>Time to verify one token for oauth4s, Nimbus JOSE+JWT, jose4j, auth0 java-jwt and jwt-scala. Shorter bars are better.</desc>
 <text x="0" y="26" font-size="15" font-weight="600" fill="#11151a">Verify an RS256 token</text>
 <text x="164" y="54" text-anchor="end" font-size="15" font-weight="600" fill="#11151a">oauth4s</text>
-<path d="M176 40h169.3a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#6a5c97"/>
-<text x="357.3" y="54" font-size="15" font-weight="600" fill="#11151a">23.7 µs</text>
+<path d="M176 40h162.2a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#6a5c97"/>
+<text x="350.2" y="54" font-size="15" font-weight="600" fill="#11151a">22.3 µs</text>
 <text x="164" y="84" text-anchor="end" font-size="15" fill="#11151a">Nimbus JOSE+JWT</text>
 <path d="M176 70h228.0a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#8a96a3"/>
-<text x="416.0" y="84" font-size="15" fill="#11151a">31.7 µs</text>
+<text x="416.0" y="84" font-size="15" fill="#11151a">31.1 µs</text>
 <text x="164" y="114" text-anchor="end" font-size="15" fill="#11151a">jose4j</text>
-<path d="M176 100h224.6a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#8a96a3"/>
-<text x="412.6" y="114" font-size="15" fill="#11151a">31.2 µs</text>
+<path d="M176 100h226.2a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#8a96a3"/>
+<text x="414.2" y="114" font-size="15" fill="#11151a">30.8 µs</text>
 <text x="164" y="144" text-anchor="end" font-size="15" fill="#11151a">auth0 java-jwt</text>
-<path d="M176 130h159.5a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#8a96a3"/>
-<text x="347.5" y="144" font-size="15" fill="#11151a">22.3 µs</text>
+<path d="M176 130h157.5a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#8a96a3"/>
+<text x="345.5" y="144" font-size="15" fill="#11151a">21.6 µs</text>
 <text x="164" y="174" text-anchor="end" font-size="15" fill="#11151a">jwt-scala</text>
-<path d="M176 160h170.8a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#8a96a3"/>
-<text x="358.8" y="174" font-size="15" fill="#11151a">23.9 µs</text>
+<path d="M176 160h172.8a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#8a96a3"/>
+<text x="360.8" y="174" font-size="15" fill="#11151a">23.7 µs</text>
 <path d="M176 36V182" stroke="#aab4bf"/>
 <text x="0" y="224" font-size="15" font-weight="600" fill="#11151a">Verify an ES256 token</text>
 <text x="164" y="252" text-anchor="end" font-size="15" font-weight="600" fill="#11151a">oauth4s</text>
-<path d="M176 238h227.7a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#6a5c97"/>
-<text x="415.7" y="252" font-size="15" font-weight="600" fill="#11151a">348 µs</text>
+<path d="M176 238h222.7a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#6a5c97"/>
+<text x="410.7" y="252" font-size="15" font-weight="600" fill="#11151a">337 µs</text>
 <text x="164" y="282" text-anchor="end" font-size="15" fill="#11151a">Nimbus JOSE+JWT</text>
-<path d="M176 268h226.2a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#8a96a3"/>
-<text x="414.2" y="282" font-size="15" fill="#11151a">346 µs</text>
+<path d="M176 268h228.0a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#8a96a3"/>
+<text x="416.0" y="282" font-size="15" fill="#11151a">344 µs</text>
 <text x="164" y="312" text-anchor="end" font-size="15" fill="#11151a">jose4j</text>
-<path d="M176 298h226.9a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#8a96a3"/>
-<text x="414.9" y="312" font-size="15" fill="#11151a">347 µs</text>
+<path d="M176 298h226.2a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#8a96a3"/>
+<text x="414.2" y="312" font-size="15" fill="#11151a">342 µs</text>
 <text x="164" y="342" text-anchor="end" font-size="15" fill="#11151a">auth0 java-jwt</text>
-<path d="M176 328h228.0a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#8a96a3"/>
-<text x="416.0" y="342" font-size="15" fill="#11151a">348 µs</text>
+<path d="M176 328h223.1a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#8a96a3"/>
+<text x="411.1" y="342" font-size="15" fill="#11151a">337 µs</text>
 <text x="164" y="372" text-anchor="end" font-size="15" fill="#11151a">jwt-scala</text>
-<path d="M176 358h224.7a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#8a96a3"/>
-<text x="412.7" y="372" font-size="15" fill="#11151a">343 µs</text>
+<path d="M176 358h224.6a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4H176z" fill="#8a96a3"/>
+<text x="412.6" y="372" font-size="15" fill="#11151a">340 µs</text>
 <path d="M176 234V380" stroke="#aab4bf"/>
 </svg>
