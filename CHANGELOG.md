@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.2] - 2026-12-20
+
+Binary compatible with 2.0.0 and 2.0.1, which MiMa checks.
+
+### Changed
+
+- `JdkHttpClient()` builds its `java.net.http.HttpClient` without a thread pool of its own, so an answer no longer
+  passes through an executor thread on its way back. A token request takes less time for it; the numbers are in
+  [BENCHMARKS.md](BENCHMARKS.md). A client you pass to `JdkHttpClient.from` is used as it is.
+
 ## [2.0.1] - 2026-12-19
 
 Binary compatible with 2.0.0, which MiMa checks.
@@ -159,6 +169,8 @@ The first release.
   the recipes, and runs the recipes; examples for cats-effect, ZIO, `Try` and the providers; JMH benchmarks of parsing
   and ID token verification.
 
+[2.0.2]: https://github.com/sendline-now/oauth4s/releases/tag/v2.0.2
+[2.0.1]: https://github.com/sendline-now/oauth4s/releases/tag/v2.0.1
 [2.0.0]: https://github.com/sendline-now/oauth4s/releases/tag/v2.0.0
 [1.0.1]: https://github.com/sendline-now/oauth4s/releases/tag/v1.0.1
 [1.0.0]: https://github.com/sendline-now/oauth4s/releases/tag/v1.0.0
