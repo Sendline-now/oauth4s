@@ -59,6 +59,14 @@ abstract class RuntimeSuite[F[*]](runtime: String)(using F: Effect[F]) extends A
       (before, unsafeRun(later), run(F.fromCompletableFuture(CompletableFuture.failedFuture[Int](boom)))) shouldBe (0, 1, Left(boom))
     }
 
+    "carry on after a future on a thread of its own, not on the one that completed the future" in {
+      val future    = CompletableFuture[Int]()
+      val completer = Thread(() => { Thread.sleep(200); future.complete(1): Unit }, "completer")
+      val thread    = F.map(F.fromCompletableFuture { completer.start(); future })(_ => Thread.currentThread.getName)
+
+      unsafeRun(thread) should not be "completer"
+    }
+
     "report the outcome of work it runs in the background, however that work ends" in {
       val boom = Boom("boom")
 

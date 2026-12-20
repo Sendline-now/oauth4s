@@ -84,3 +84,6 @@ it.
 
 `background` is the one to take care with: start the effect, return at once, and call `done` exactly once however it
 ends, also when the caller is cancelled. It is how one token renewal serves everyone who waits for it.
+
+`fromCompletableFuture` has to carry on with a thread of the runtime, not with the one that completed the future. The
+JDK HTTP client completes an answer on its selector thread, and whatever followed the call would run there.
