@@ -30,7 +30,8 @@ log, so a repeated `test` with unchanged inputs runs nothing; `testOnly *` is wh
 forces a real run.
 
 `OAUTH4S_TEST_JAVA_HOME` names the JVM the tests run on, when it is not the one that builds: CI points it at 17 for
-every module but `oauth4s-rapid`, which needs 21, and `oauth4s-kyo`, which needs 25.
+every module but `oauth4s-rapid`, which needs 21, and `oauth4s-kyo`, which needs 25. The build reads it when it loads,
+and an sbt server that is already running keeps the value it started with, so run `sbt shutdown` before you change it.
 
 To run one module's tests:
 
