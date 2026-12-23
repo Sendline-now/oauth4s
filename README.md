@@ -254,9 +254,9 @@ against Nimbus JOSE+JWT, jose4j, auth0 java-jwt and jwt-scala on the same tokens
 
 | Time and memory of one call | **oauth4s** | Nimbus |
 | --- | ---: | ---: |
-| Verify an RS256 token | 22.3 µs, 22.3 KB | 31.1 µs, 35.7 KB |
-| Verify an ES256 token | 337 µs, 41.9 KB | 344 µs, 55.6 KB |
-| Get a token with client credentials | 799 µs, 33.5 KB | 666 µs, 60.0 KB |
+| Verify an RS256 token | 22.3 µs, 22.9 KB | 31.1 µs, 36.6 KB |
+| Verify an ES256 token | 337 µs, 43.0 KB | 344 µs, 56.9 KB |
+| Get a token with client credentials | 799 µs, 34.3 KB | 666 µs, 61.4 KB |
 
 <!-- /report -->
 

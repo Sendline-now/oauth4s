@@ -11,11 +11,11 @@ clients and runtimes cost. Every number here is the time or the memory of **one 
   <img src="benchmarks/charts/verify-light.svg" width="480" alt="Time to verify one RS256 token: oauth4s 22.3 µs, Nimbus JOSE+JWT 31.1 µs, jose4j 30.8 µs, auth0 java-jwt 21.6 µs, jwt-scala 23.7 µs. One ES256 token: oauth4s 337 µs, Nimbus JOSE+JWT 344 µs, jose4j 342 µs, auth0 java-jwt 337 µs, jwt-scala 340 µs">
 </picture>
 
-* **Verifying an RS256 access token takes 22.3 µs and 22 KB with `oauth4s`**, a quarter less than Nimbus JOSE+JWT and
-  jose4j, 31 µs. auth0 java-jwt is the fastest at 21.6 µs and 17 KB, with keys built for it in advance.
+* **Verifying an RS256 access token takes 22.3 µs and 23 KB with `oauth4s`**, a quarter less than Nimbus JOSE+JWT and
+  jose4j, 31 µs. auth0 java-jwt is the fastest at 21.6 µs and 18 KB, with keys built for it in advance.
 * **ES256 takes about 340 µs with every library**, fifteen times RS256. That is the JDK's ECDSA, not the library.
 * **Getting a token with client credentials takes 0.75 ms with `oauth4s`** and 0.78 ms with sttp-oauth2. The Nimbus
-  OAuth 2.0 SDK is the fastest, 0.67 ms. `oauth4s` allocates the least: 32 KB against 54 and 60 KB.
+  OAuth 2.0 SDK is the fastest, 0.67 ms. `oauth4s` allocates the least: 32 KB against 56 and 61 KB.
 * **The built-in JSON codec reads a token's header and claims in 1.4 µs**, between jsoniter-scala, 1.0 µs, and circe,
   1.8 µs. Next to the 22 µs of the signature, the difference is about 1%.
 
@@ -81,9 +81,9 @@ Memory allocated in the JVM:
 
 | Operation | **oauth4s** | Nimbus JOSE+JWT | jose4j | auth0 java-jwt | jwt-scala |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Verify an RS256 token, 2048-bit key | 22.3 KB | 35.7 KB | 115 KB | 17.4 KB | 28.5 KB |
-| Verify an ES256 token, P-256 key | 41.9 KB | 55.6 KB | 136 KB | 37.9 KB | 52.9 KB |
-| Read a new key set, then verify an RS256 token | 40.6 KB | 52.0 KB | 241 KB | — | 46.6 KB |
+| Verify an RS256 token, 2048-bit key | 22.9 KB | 36.6 KB | 118 KB | 17.8 KB | 29.2 KB |
+| Verify an ES256 token, P-256 key | 43.0 KB | 56.9 KB | 139 KB | 38.8 KB | 54.1 KB |
+| Read a new key set, then verify an RS256 token | 41.5 KB | 53.3 KB | 247 KB | — | 47.7 KB |
 
 <!-- /report -->
 
@@ -96,8 +96,8 @@ Memory allocated in the JVM:
   each other; Nimbus JOSE+JWT and jose4j take 9 µs more than `oauth4s`.
 * **ES256 costs every library the same, about 340 µs**, fifteen times RS256. The JDK verifies an ECDSA signature much
   more slowly than an RSA one, and that cost hides every difference between the libraries.
-* **auth0 java-jwt allocates the least**, 17 KB per RS256 token, then `oauth4s` with 22 KB, jwt-scala with 29 KB and Nimbus
-  JOSE+JWT with 36 KB. jose4j allocates 115 KB, five times `oauth4s`.
+* **auth0 java-jwt allocates the least**, 18 KB per RS256 token, then `oauth4s` with 23 KB, jwt-scala with 29 KB and Nimbus
+  JOSE+JWT with 37 KB. jose4j allocates 118 KB, five times `oauth4s`.
 * **The last row happens once per key set, not once per request.** It is what a service pays when the provider rotates
   its keys: it reads the new key set, builds a Java key from the JWK, and verifies the first token. `oauth4s` keeps the
   key it built in the `Jwk`, so the next token signed by that key costs what the first row says. `oauth4s` is the
@@ -148,8 +148,8 @@ Memory allocated in the JVM:
 
 | Operation | Nimbus OAuth 2.0 SDK | sttp-oauth2 | **oauth4s**, `Try` | **oauth4s**, cats-effect | **oauth4s**, ZIO |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Get a token with client credentials | 60.0 KB | 54.4 KB | 31.5 KB | 33.5 KB | 33.4 KB |
-| Refresh a token | 60.8 KB | 51.2 KB | 32.2 KB | 34.3 KB | 34.2 KB |
+| Get a token with client credentials | 61.4 KB | 55.8 KB | 32.2 KB | 34.3 KB | 34.2 KB |
+| Refresh a token | 62.3 KB | 52.4 KB | 33.0 KB | 35.1 KB | 35.0 KB |
 
 <!-- /report -->
 
@@ -161,8 +161,8 @@ Memory allocated in the JVM:
   `HttpClient`, which is asynchronous inside even for a blocking call; the Nimbus SDK sends through the blocking
   `HttpURLConnection`. `oauth4s` builds that client without a thread pool of its own, which leaves one handoff between
   threads on the way back where the default leaves two.
-* **`oauth4s` allocates the least**, 32 KB per call, about half of the Nimbus SDK's 60 KB and 60% of sttp-oauth2's 51
-  to 54 KB. The memory leaves the server out, so this difference stays on any network.
+* **`oauth4s` allocates the least**, 32 KB per call, about half of the Nimbus SDK's 61 KB and 60% of sttp-oauth2's 52
+  to 56 KB. The memory leaves the server out, so this difference stays on any network.
 * **cats-effect and ZIO add 0.04 to 0.05 ms** to a call next to `Try`, and 2 KB: the time to start the effect and wait
   for its result from a plain thread.
 * **A network makes these differences smaller.** Here the server is on the same machine. The memory stays the same
@@ -199,8 +199,8 @@ Memory allocated in the JVM:
 
 | Document | **oauth4s** | Nimbus OAuth 2.0 SDK | sttp-oauth2 |
 | --- | ---: | ---: | ---: |
-| Token response with an ID token | 5.84 KB | 5.23 KB | 4.05 KB |
-| Discovery document of 30 fields | 18.1 KB | 19.8 KB | — |
+| Token response with an ID token | 5.98 KB | 5.36 KB | 4.15 KB |
+| Discovery document of 30 fields | 18.5 KB | 20.3 KB | — |
 
 <!-- /report -->
 
@@ -238,10 +238,10 @@ Memory allocated in the JVM:
 
 | Codec | Token header and claims | Token response | Key set | Discovery document |
 | --- | ---: | ---: | ---: | ---: |
-| **Built-in** | 12.7 KB | 5.71 KB | 11.5 KB | 18.1 KB |
-| circe | 15.0 KB | 6.60 KB | 15.6 KB | 24.2 KB |
-| zio-json | 16.4 KB | 13.1 KB | 17.1 KB | 29.7 KB |
-| jsoniter-scala | 12.1 KB | 7.65 KB | 13.8 KB | 20.6 KB |
+| **Built-in** | 13.0 KB | 5.84 KB | 11.8 KB | 18.5 KB |
+| circe | 15.4 KB | 6.76 KB | 16.0 KB | 24.8 KB |
+| zio-json | 16.8 KB | 13.5 KB | 17.5 KB | 30.5 KB |
+| jsoniter-scala | 12.4 KB | 7.83 KB | 14.2 KB | 21.1 KB |
 
 <!-- /report -->
 
@@ -278,13 +278,13 @@ Memory allocated in the JVM:
 
 | Operation | JDK `HttpClient` | http4s Ember | sttp, `HttpClient` backend |
 | --- | ---: | ---: | ---: |
-| Get a token with client credentials | 33.5 KB | 126 KB | 61.0 KB |
-| Refresh a token | 34.3 KB | 127 KB | 61.8 KB |
+| Get a token with client credentials | 34.3 KB | 129 KB | 62.5 KB |
+| Refresh a token | 35.1 KB | 130 KB | 63.3 KB |
 
 <!-- /report -->
 
 `JdkHttpClient` is the fastest, 0.80 ms against 0.87 ms through sttp and 0.90 ms through Ember. It also allocates the
-least, 34 KB against 61 KB through sttp and 126 KB through Ember. Use the client the application already has: one
+least, 34 KB against 63 KB through sttp and 129 KB through Ember. Use the client the application already has: one
 connection pool is worth more than these differences.
 
 ## Choosing a runtime
@@ -309,8 +309,8 @@ Memory allocated in the JVM:
 
 | Operation | `Try` | cats-effect | ZIO | rapid | Kyo |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Get a token with client credentials | 31.5 KB | 33.5 KB | 33.4 KB | 32.0 KB | 35.3 KB |
-| Refresh a token | 32.2 KB | 34.3 KB | 34.2 KB | 32.8 KB | 36.1 KB |
+| Get a token with client credentials | 32.2 KB | 34.3 KB | 34.2 KB | 32.8 KB | 36.2 KB |
+| Refresh a token | 33.0 KB | 35.1 KB | 35.0 KB | 33.6 KB | 37.0 KB |
 
 <!-- /report -->
 
@@ -347,6 +347,7 @@ clients and the runtimes, and `DocumentBenchmark` for the documents.
 * Each benchmark first checks that every library gives the right answer, and the token benchmarks that every library
   refuses the four bad tokens.
 * The memory is what the client allocates in the JVM. It leaves out the server.
+  Memory is in decimal units: 1 KB is 1,000 bytes.
 * The server and the JVM run in two containers that share a loopback interface, on separate CPU sets.
 
 | | |
