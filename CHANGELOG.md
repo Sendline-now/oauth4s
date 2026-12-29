@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- sttp client 4.2.0 and cats-effect 3.7.2. The build uses sbt 2.1.4.
+
 ## [2.0.2] - 2026-12-20
 
 Binary compatible with 2.0.0 and 2.0.1, which MiMa checks.
