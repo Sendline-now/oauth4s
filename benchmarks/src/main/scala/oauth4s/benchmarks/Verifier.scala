@@ -16,7 +16,7 @@ import org.jose4j.jwa.AlgorithmConstraints
 import pdi.jwt.algorithms.JwtAsymmetricAlgorithm
 import org.jose4j.jwt.consumer.JwtConsumerBuilder
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet
-import pdi.jwt.{JwtAlgorithm, JwtCirce, JwtOptions}
+import pdi.jwt.{AsymmetricJwk, JwtAlgorithm, JwtCirce, JwtOptions}
 import org.jose4j.jwa.AlgorithmConstraints.ConstraintType
 import org.jose4j.keys.resolvers.JwksVerificationKeyResolver
 import com.auth0.jwt.interfaces.{ECDSAKeyProvider, RSAKeyProvider}
@@ -113,7 +113,7 @@ final class JwtScalaVerifier(keySet: String) extends Verifier:
 
   def subject(token: String): Option[String] =
     for
-      key   <- keyId(token).flatMap(keys.find)
+      key   <- keyId(token).flatMap(keys.find).collect { case found: AsymmetricJwk => found }
       claim <- JwtCirce.decode(token, key.publicKey, algorithms, options).toOption
       if claim.expiration.nonEmpty && claim.issuer.contains(Fixtures.Issuer) && claim.audience.exists(_.contains(Fixtures.Audience))
       found <- claim.subject

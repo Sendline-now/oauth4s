@@ -6,7 +6,7 @@ object Dependencies {
     val scala3     = "3.9.0"
     val scala3Next = "3.10.1"
 
-    val catsEffect        = "3.7.1"
+    val catsEffect        = "3.7.2"
     val catsEffectTesting = "1.8.0"
 
     val zio = "2.1.28"
@@ -17,7 +17,7 @@ object Dependencies {
 
     val http4s = "0.23.39"
 
-    val sttp = "4.1.6"
+    val sttp = "4.2.0"
 
     val circe    = "0.14.17"
     val zioJson  = "1.1.3"
@@ -29,7 +29,7 @@ object Dependencies {
     val nimbusOauth = "11.39.1"
     val jose4j      = "0.9.7"
     val javaJwt     = "4.6.2"
-    val jwtScala    = "12.0.1"
+    val jwtScala    = "12.2.1"
     val sttpOauth2  = "0.21.0"
   }
 
