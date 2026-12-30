@@ -259,7 +259,7 @@ Stay with `sttp-oauth2` when one of these holds:
 * You are on Scala 2.12, 2.13 or a Scala 3 before 3.9, or on Scala.js. `sttp-oauth2` is built for them, `oauth4s` for
   Scala 3.9 on the JVM.
 * Your code runs on `Future`. `sttp-oauth2` takes any sttp backend, and has a token cache for `Future`. `oauth4s` runs
-  on cats-effect, ZIO, Kyo, rapid, or `Try` on the calling thread.
+  on cats-effect, ZIO, Kyo, rapid, ox, or `Try` on the calling thread.
 * The authorization server is reached over plain `http` inside your network. `Endpoint` accepts `http` for a loopback
   address only, and there is no switch.
 * You depend on the cached introspection, or on a token cache of your own behind `ExpiringCache`. `oauth4s` caches no
@@ -274,8 +274,8 @@ The move pays off when you sign users in, need OpenID Connect or the device flow
 
    ```scala
    libraryDependencies ++= Seq(
-     "now.sendline" %% "oauth4s-cats" % "3.0.0",
-     "now.sendline" %% "oauth4s-sttp" % "3.0.0",
+     "now.sendline" %% "oauth4s-cats" % "3.1.0",
+     "now.sendline" %% "oauth4s-sttp" % "3.1.0",
    )
    ```
 

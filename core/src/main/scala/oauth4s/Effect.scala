@@ -19,7 +19,7 @@ object Effect:
     try
       val reported = F.flatMap(F.attemptAll(F.suspend(fa)))(outcome => F.delay(done(outcome)))
 
-      F.void(F.start(F.guaranteeCase(reported) {
+      F.void(F.startDetached(F.guaranteeCase(reported) {
         case ExitCase.Canceled => F.delay(done(Left(CancellationException("the shared request was cancelled"))))
         case _                 => F.unit
       }))
