@@ -82,7 +82,7 @@ final class DocsItSpec extends AnyWordSpec, Matchers:
     }
 
     "leave no guide without an example" in {
-      (guides.size, guides.filter(name => blocksOf(document(name)).isEmpty), taught.map(name => blocksOf(document(name)).size).sum >= 50) shouldBe (11, Nil, true)
+      (guides.size, guides.filter(name => blocksOf(document(name)).isEmpty), taught.map(name => blocksOf(document(name)).size).sum >= 50) shouldBe (12, Nil, true)
     }
 
     "ask for the artifacts of the version the build publishes" in {

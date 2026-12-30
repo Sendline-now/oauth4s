@@ -111,6 +111,15 @@ object Dependencies {
     val clients: Seq[ModuleID] = Seq(nimbusOauth, sttpOauth2, sttpCirce, sttpCats, emberClient)
   }
 
+  object IntegrationTesting {
+    val sttpCats        = "com.softwaremill.sttp.client4" %% "cats"                   % Versions.sttp       % Test
+    val sttpOauth2      = "org.polyvariant"               %% "sttp-oauth2"            % Versions.sttpOauth2 % Test
+    val sttpOauth2Circe = "org.polyvariant"               %% "sttp-oauth2-circe"      % Versions.sttpOauth2 % Test
+    val sttpOauth2Cache = "org.polyvariant"               %% "sttp-oauth2-cache-cats" % Versions.sttpOauth2 % Test
+
+    val all: Seq[ModuleID] = Seq(sttpCats, sttpOauth2, sttpOauth2Circe, sttpOauth2Cache)
+  }
+
   object Testing {
     val scalatest = "org.scalatest" %% "scalatest" % Versions.scalatest % Test
     val scalactic = "org.scalactic" %% "scalactic" % Versions.scalatest % Test

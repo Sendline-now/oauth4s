@@ -259,6 +259,7 @@ lazy val it = project
     sourceLevel       := "3.10",
     Test / fork       := true,
     parallelExecution := false,
+    libraryDependencies ++= Dependencies.IntegrationTesting.all,
     Test / javaOptions ++= Seq(
       s"-Doauth4s.version=${version.value}",
       s"-Doauth4s.root=${(ThisBuild / baseDirectory).value}",
