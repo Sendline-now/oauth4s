@@ -276,7 +276,7 @@ lazy val it = project
       s"-Doauth4s.examples=${(Test / scalaSource).value / "oauth4s" / "it" / "docs"}",
     ),
   )
-  .dependsOn(core, cats, zio, jdkHttp, http4s, sttp, circe, oidc, providers, testkit % "compile->compile;test->test")
+  .dependsOn(core, cats, zio, ox, jdkHttp, http4s, sttp, circe, oidc, providers, testkit % "compile->compile;test->test")
 
 lazy val benchmarks = project
   .in(file("benchmarks"))
