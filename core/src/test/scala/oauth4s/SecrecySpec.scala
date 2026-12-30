@@ -13,6 +13,7 @@ import oauth4s.internal.Requests
 import oauth4s.http.{HttpHeaders, HttpRequest, HttpResponse}
 import oauth4s.OAuthClientSpec.clientOf
 
+import oauth4s.Effect.given
 import scala.concurrent.duration.given
 
 final class SecrecySpec extends AnyWordSpec, Matchers:

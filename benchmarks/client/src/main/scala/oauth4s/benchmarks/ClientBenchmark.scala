@@ -32,6 +32,7 @@ import oauth4s.http.sttp.SttpHttpClient
 import oauth4s.http.http4s.Http4sHttpClient
 import oauth4s.{ClientAuthentication, ClientId, ClientSecret, Effect, Endpoint, Endpoints, OAuthClient, OAuthClientConfig, RefreshToken, Scope as OAuthScope}
 
+import oauth4s.Effect.blocking
 import scala.concurrent.duration.given
 import cats.effect.unsafe.implicits.given
 import oauth4s.runtime.zio.ZioInstances.given

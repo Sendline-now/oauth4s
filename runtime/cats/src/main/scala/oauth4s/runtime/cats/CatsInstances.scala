@@ -1,5 +1,5 @@
 package oauth4s.runtime.cats
 
-trait CatsInstances extends AsyncToEffectInstance
+trait CatsInstances extends bridge4s.CatsInstances
 
 object CatsInstances extends CatsInstances

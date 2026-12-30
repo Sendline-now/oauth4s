@@ -61,13 +61,15 @@ def billing(config: OAuthClientConfig): Billing[Task] = Billing(OAuthClient[Task
 
 ## Without an effect system
 
-The effect is `Try`, and its instance needs no import:
+The effect is `Try`, and its instance is in `Effect`:
 
 ```scala
 import scala.util.Try
 
 import oauth4s.http.HttpClient
 import oauth4s.http.jdk.JdkHttpClient
+
+import oauth4s.Effect.given
 
 given HttpClient[Try] = JdkHttpClient[Try]()
 
@@ -77,13 +79,10 @@ def token(config: OAuthClientConfig): Try[TokenResponse] =
 
 ## A runtime of your own
 
-`Effect[F]` is `pure`, `delay`, `map`, `flatMap`, `raiseError`, `handleErrorWith`, `sleep` and `background`, plus
-`realTime`, `blocking` and `fromCompletableFuture`, which have defaults. Each runtime replaces those with its own clock,
-its own blocking pool and its own way to wait on a future, so a test clock in cats-effect or ZIO moves token expiry with
-it.
-
-`background` is the one to take care with: start the effect, return at once, and call `done` exactly once however it
-ends, also when the caller is cancelled. It is how one token renewal serves everyone who waits for it.
+`Effect[F]` is `bridge4s.AsyncEffect[F]`. The bridge4s guide
+[Write an instance](https://github.com/Sendline-now/bridge4s/blob/main/docs/testing.md#write-an-instance) says what one
+needs. Two members matter most here: `start`, which lets one token renewal serve everyone who waits for it, and `realTime`,
+which token expiry is read from.
 
 `fromCompletableFuture` has to carry on with a thread of the runtime, not with the one that completed the future. The
 JDK HTTP client completes an answer on its selector thread, and whatever followed the call would run there.

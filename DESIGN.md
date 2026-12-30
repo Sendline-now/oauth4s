@@ -79,31 +79,9 @@ A request is `GET` or `POST` with a `String` body, because a token request is a 
 
 ## A runtime is one typeclass
 
-```scala
-trait Effect[F[*]]:
-  def pure[A](a: A): F[A]
-  def delay[A](a: => A): F[A]
-  def map[A, B](fa: F[A])(f: A => B): F[B]
-  def flatMap[A, B](fa: F[A])(f: A => F[B]): F[B]
-  def raiseError[A](error: Throwable): F[A]
-  def handleErrorWith[A](fa: F[A])(f: Throwable => F[A]): F[A]
-  def sleep(duration: FiniteDuration): F[Unit]
-  def background[A](fa: => F[A])(done: Either[Throwable, A] => Unit): F[Unit]
-
-  def realTime: F[Instant]       = delay(Instant.now())
-  def blocking[A](a: => A): F[A] = delay(a)
-
-  def fromCompletableFuture[A](future: => CompletableFuture[A]): F[A] // waits on `blocking` by default
-```
-
-Eight abstract methods. `sleep` is there because the device flow polls. `background` starts an effect that outlives its
-caller and reports once, however it ends: it is what lets one renewal serve everyone who waits for it, and go on when the
-caller that started it is cancelled. With it and a `CompletableFuture`, `core` has single flight without a `Deferred` from
-each runtime. It has no default, because a default would have to block, and a runtime that forgot it would only show
-under load. `realTime`, `blocking` and
-`fromCompletableFuture` have defaults that the real runtimes override: a test clock in cats-effect or ZIO moves token
-expiry with it, and the JDK HTTP client's `sendAsync` suspends a cats-effect, ZIO or Kyo fiber instead of holding a
-thread.
+`Effect[F]` is `bridge4s.AsyncEffect[F]`. `sleep` is there because the device flow polls. `start` lets one renewal serve
+everyone who waits for it, and go on when the caller that started it is cancelled. A test clock in cats-effect or ZIO moves
+token expiry, and a request in flight holds no thread.
 
 There is no separate `Clock[F]` or `SecureRandom[F]`. A clock is one method of the runtime; randomness is
 `java.security.SecureRandom` inside `delay`, and a typeclass for it would be a seam nobody substitutes.
@@ -273,11 +251,10 @@ error. They also hold the documentation: every Scala block in the README, the gu
 
 | Decision | Alternative | Why |
 | --- | --- | --- |
-| three SPIs with a default JSON codec | a JSON library in `core` | `core` depends on nothing and still works alone |
+| three SPIs with a default JSON codec | a JSON library in `core` | `core` brings no JSON library and still works alone |
 | a JSON tree between the wire and the model | a decoder per document per library | a bridge is written once and never edited |
 | `Try` for the effect-free path | an identity effect | it can catch, and it can sleep |
 | `realTime` and `blocking` on `Effect` | `Clock[F]`, `Blocker[F]` typeclasses | one instance per runtime |
-| `background` as an abstract method of `Effect` | a default that blocks | a missing one is a compile error, not a surprise under load |
 | classes for secrets | opaque types | an opaque `String` prints itself |
 | trait plus private implementation | a final class | decorators and test doubles |
 | `withX` builders | case classes with defaults | adding an option stays binary compatible |

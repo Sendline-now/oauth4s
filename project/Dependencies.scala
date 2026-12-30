@@ -9,6 +9,8 @@ object Dependencies {
     val catsEffect        = "3.7.2"
     val catsEffectTesting = "1.8.0"
 
+    val bridge4s = "1.0.0"
+
     val zio = "2.1.28"
 
     val kyo = "1.0.0-RC7"
@@ -33,29 +35,37 @@ object Dependencies {
     val sttpOauth2  = "0.21.0"
   }
 
+  object Bridge4s {
+    val core  = "now.sendline" %% "bridge4s-core"  % Versions.bridge4s
+    val cats  = "now.sendline" %% "bridge4s-cats"  % Versions.bridge4s
+    val zio   = "now.sendline" %% "bridge4s-zio"   % Versions.bridge4s
+    val kyo   = "now.sendline" %% "bridge4s-kyo"   % Versions.bridge4s
+    val rapid = "now.sendline" %% "bridge4s-rapid" % Versions.bridge4s
+  }
+
   object Cats {
     val catsEffect        = "org.typelevel" %% "cats-effect"                   % Versions.catsEffect
     val catsEffectTesting = "org.typelevel" %% "cats-effect-testing-scalatest" % Versions.catsEffectTesting % Test
 
-    val all: Seq[ModuleID] = Seq(catsEffect, catsEffectTesting)
+    val all: Seq[ModuleID] = Seq(Bridge4s.cats, catsEffect, catsEffectTesting)
   }
 
   object Zio {
     val zio = "dev.zio" %% "zio" % Versions.zio
 
-    val all: Seq[ModuleID] = Seq(zio)
+    val all: Seq[ModuleID] = Seq(Bridge4s.zio, zio)
   }
 
   object Kyo {
     val kyoCore = ("io.getkyo" %% "kyo-core" % Versions.kyo).excludeAll(ExclusionRule("org.openjdk.jmh"))
 
-    val all: Seq[ModuleID] = Seq(kyoCore)
+    val all: Seq[ModuleID] = Seq(Bridge4s.kyo, kyoCore)
   }
 
   object Rapid {
     val rapidCore = "com.outr" %% "rapid-core" % Versions.rapid
 
-    val all: Seq[ModuleID] = Seq(rapidCore)
+    val all: Seq[ModuleID] = Seq(Bridge4s.rapid, rapidCore)
   }
 
   object Http4s {

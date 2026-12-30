@@ -3,6 +3,7 @@
 [← back to the README](README.md)
 
 * [What the artifacts promise](#what-the-artifacts-promise)
+* [Upgrading from 2.x to 3.0.0](#upgrading-from-2x-to-300)
 * [Upgrading from 1.0.1 to 2.0.0](#upgrading-from-101-to-200)
 * [Upgrading from 1.0.0 to 1.0.1](#upgrading-from-100-to-101)
 * [Upgrading from 0.1.1 to 1.0.0](#upgrading-from-011-to-100)
@@ -18,8 +19,7 @@
   so nothing is waived silently. A major release has no such exceptions: its migration guide below is what the major
   version covers.
 * Deprecations get at least one minor release before removal.
-* New members of `Effect` carry default implementations within a major version, as `realTime`, `blocking` and
-  `fromCompletableFuture` do, so an instance of your own keeps working across minor releases. `HttpClient` and `JsonCodec` are one and two methods and
+* `Effect` is `bridge4s.AsyncEffect` and follows the promises of bridge4s. `HttpClient` and `JsonCodec` are one and two methods and
   are not expected to grow.
 * Configuration types (`OAuthClientConfig`, `Endpoints`, `AuthorizationOptions`, `OidcConfig`, `JwtValidation`) are
   builders with a private constructor, not case classes, so adding an option is not a binary break.
@@ -38,6 +38,14 @@
   constant changes in a patch release. `config(…)` and `from(config)` are how to pin what a release would otherwise
   move.
 * Everything under an `internal` package is not API, whatever its visibility in the bytecode.
+
+## Upgrading from 2.x to 3.0.0
+
+Recompile. Calls, configuration and the imports of the instances are the same.
+
+* `oauth4s.Effect` is now `bridge4s.AsyncEffect`, from the new dependency [bridge4s](https://github.com/Sendline-now/bridge4s). An `Effect` of
+  your own has more members to implement and no `background`: it needs `start` instead.
+* The instance for `scala.util.Try` still comes with `import oauth4s.Effect.given`.
 
 ## Upgrading from 1.0.1 to 2.0.0
 

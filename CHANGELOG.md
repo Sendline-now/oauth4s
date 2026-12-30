@@ -3,10 +3,14 @@
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.0.0] - 2026-12-31
+
+Not binary compatible with 2.x: recompile. A service that only calls the client needs no edit. See
+[Upgrading from 2.x to 3.0.0](COMPATIBILITY.md#upgrading-from-2x-to-300).
 
 ### Changed
 
+- The effects of all runtimes come from [bridge4s](https://github.com/Sendline-now/bridge4s) 1.0.0. `oauth4s.Effect` is `bridge4s.AsyncEffect`.
 - sttp client 4.2.0 and cats-effect 3.7.2. The build uses sbt 2.1.4.
 
 ## [2.0.2] - 2026-12-20
@@ -175,6 +179,7 @@ The first release.
   the recipes, and runs the recipes; examples for cats-effect, ZIO, `Try` and the providers; JMH benchmarks of parsing
   and ID token verification.
 
+[3.0.0]: https://github.com/sendline-now/oauth4s/releases/tag/v3.0.0
 [2.0.2]: https://github.com/sendline-now/oauth4s/releases/tag/v2.0.2
 [2.0.1]: https://github.com/sendline-now/oauth4s/releases/tag/v2.0.1
 [2.0.0]: https://github.com/sendline-now/oauth4s/releases/tag/v2.0.0
