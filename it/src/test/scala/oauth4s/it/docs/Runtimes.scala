@@ -38,6 +38,8 @@ object OnNothing:
   import oauth4s.http.HttpClient
   import oauth4s.http.jdk.JdkHttpClient
 
+  import oauth4s.Effect.given
+
   given HttpClient[Try] = JdkHttpClient[Try]()
 
   def token(config: OAuthClientConfig): Try[TokenResponse] =

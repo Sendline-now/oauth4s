@@ -7,6 +7,7 @@ import scala.util.Try
 import oauth4s.http.HttpClient
 import oauth4s.testkit.HttpClientSuite
 
+import oauth4s.Effect.given
 import scala.concurrent.duration.given
 
 final class JdkHttpClientSpec extends HttpClientSuite[Try]("java.net.http"):

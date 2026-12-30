@@ -7,6 +7,7 @@ import org.scalatest.matchers.should.Matchers
 
 import oauth4s.OAuthClientSpec.errorOf
 
+import oauth4s.Effect.given
 import scala.concurrent.duration.given
 
 final class FlowSealSpec extends AnyWordSpec, Matchers:

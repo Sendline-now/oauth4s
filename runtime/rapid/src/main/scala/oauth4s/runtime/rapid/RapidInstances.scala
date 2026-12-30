@@ -1,5 +1,5 @@
 package oauth4s.runtime.rapid
 
-trait RapidInstances extends TaskToEffectInstance
+trait RapidInstances extends bridge4s.RapidInstances
 
 object RapidInstances extends RapidInstances

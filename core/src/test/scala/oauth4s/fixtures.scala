@@ -6,30 +6,22 @@ import java.util.concurrent.atomic.AtomicReference
 import scala.util.Try
 import scala.concurrent.duration.FiniteDuration
 
+import bridge4s.DelegatingEffect
+
 import oauth4s.internal.Urls
 import oauth4s.http.{HttpClient, HttpRequest, HttpResponse}
 
-final class ManualTime(start: Instant = ManualTime.Start) extends Effect[Try]:
+final class ManualTime(start: Instant = ManualTime.Start) extends DelegatingEffect[Try](Effect.blocking):
   private val clock = AtomicReference(start)
   private val naps  = AtomicReference(Vector.empty[FiniteDuration])
 
-  def pure[A](a: A): Try[A]                                          = Effect.blocking.pure(a)
-  def delay[A](a: => A): Try[A]                                      = Effect.blocking.delay(a)
-  def map[A, B](fa: Try[A])(f: A => B): Try[B]                       = Effect.blocking.map(fa)(f)
-  def flatMap[A, B](fa: Try[A])(f: A => Try[B]): Try[B]              = Effect.blocking.flatMap(fa)(f)
-  def raiseError[A](error: Throwable): Try[A]                        = Effect.blocking.raiseError(error)
-  def handleErrorWith[A](fa: Try[A])(f: Throwable => Try[A]): Try[A] = Effect.blocking.handleErrorWith(fa)(f)
-
-  def sleep(duration: FiniteDuration): Try[Unit] =
+  override def sleep(duration: FiniteDuration): Try[Unit] =
     Try {
       naps.updateAndGet(_ :+ duration)
       advance(duration)
     }
 
-  def background[A](fa: => Try[A])(done: Either[Throwable, A] => Unit): Try[Unit] = Effect.blocking.background(fa)(done)
-
-  override def realTime: Try[Instant]            = Try(clock.get)
-  override def suspend[A](fa: => Try[A]): Try[A] = Effect.blocking.suspend(fa)
+  override def realTime: Try[Instant] = Try(clock.get)
 
   def now: Instant = clock.get
 

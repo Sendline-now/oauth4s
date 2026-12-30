@@ -45,10 +45,10 @@ This example uses `cats-effect` and the HTTP client of the JDK:
 
 ```scala
 libraryDependencies ++= Seq(
-  "now.sendline" %% "oauth4s-cats"      % "2.0.2", // core + cats-effect
-  "now.sendline" %% "oauth4s-http-jdk"  % "2.0.2", // java.net.http: no HTTP library to add
-  "now.sendline" %% "oauth4s-providers" % "2.0.2", // Google, Microsoft, Apple, …; brings oidc and jwt
-  "now.sendline" %% "oauth4s-testkit"   % "2.0.2" % Test,
+  "now.sendline" %% "oauth4s-cats"      % "3.0.0", // core + cats-effect
+  "now.sendline" %% "oauth4s-http-jdk"  % "3.0.0", // java.net.http: no HTTP library to add
+  "now.sendline" %% "oauth4s-providers" % "3.0.0", // Google, Microsoft, Apple, …; brings oidc and jwt
+  "now.sendline" %% "oauth4s-testkit"   % "3.0.0" % Test,
 )
 ```
 

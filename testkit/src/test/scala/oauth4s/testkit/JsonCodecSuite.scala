@@ -10,6 +10,8 @@ import org.scalatest.matchers.should.Matchers
 import oauth4s.{OAuthClient, TokenResponse}
 import oauth4s.json.{Json, JsonCodec, JsonDecoder}
 
+import oauth4s.Effect.given
+
 abstract class JsonCodecSuite(library: String)(using codec: JsonCodec, decoder: JsonDecoder[JsonCodecSuite.User]) extends AnyWordSpec, Matchers:
   import JsonCodecSuite.*
 

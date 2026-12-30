@@ -1,7 +1,7 @@
 import Dependencies.Versions
 import com.typesafe.tools.mima.plugin.MimaKeys.mimaPreviousArtifacts
 
-lazy val binaryCompatibleWith = Set("2.0.0", "2.0.1")
+lazy val binaryCompatibleWith = Set.empty[String]
 
 lazy val requiredJdk = 25
 
@@ -35,7 +35,7 @@ lazy val commonSettings = Seq(
   organizationHomepage   := Some(uri("https://oss.sendline.now/")),
   homepage               := Some(uri("https://oss.sendline.now/oauth4s/")),
   description            := "OAuth 2.0 and OpenID Connect client for Scala 3: any runtime, any JSON codec, any HTTP client",
-  version                := "2.0.2",
+  version                := "3.0.0",
   versionScheme          := Some("semver-spec"),
   scalaVersion           := Versions.scala3,
   parallelExecution      := true,
@@ -96,7 +96,8 @@ lazy val core = project
   .in(file("core"))
   .settings(commonSettings)
   .settings(
-    name := "oauth4s-core"
+    name := "oauth4s-core",
+    libraryDependencies += Dependencies.Bridge4s.core,
   )
 
 lazy val jwt = project

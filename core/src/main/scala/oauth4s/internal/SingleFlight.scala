@@ -12,7 +12,7 @@ private[oauth4s] final class SingleFlight[F[*], A](action: => F[A])(using F: Eff
     F.suspend {
       val flight = SingleFlight.joined(current)
 
-      F.flatMap(F.background(started(flight))(landed(flight)))(_ => F.fromCompletableFuture(flight.view))
+      F.flatMap(Effect.background(started(flight))(landed(flight)))(_ => F.fromCompletableFuture(flight.view))
     }
 
   private def started(flight: SingleFlight.Flight[A]): F[Option[A]] =

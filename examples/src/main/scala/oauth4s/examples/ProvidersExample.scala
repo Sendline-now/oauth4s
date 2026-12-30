@@ -7,6 +7,8 @@ import oauth4s.http.jdk.JdkHttpClient
 import oauth4s.{ClientId, ClientSecret, RedirectUri}
 import oauth4s.providers.{Facebook, Google, Microsoft, Provider, Strava, VkId, X}
 
+import oauth4s.Effect.given
+
 object ProvidersExample:
 
   def main(arguments: Array[String]): Unit =

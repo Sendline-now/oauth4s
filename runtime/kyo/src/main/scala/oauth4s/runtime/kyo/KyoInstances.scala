@@ -1,5 +1,5 @@
 package oauth4s.runtime.kyo
 
-trait KyoInstances extends KyoEffectInstance
+trait KyoInstances extends bridge4s.KyoInstances
 
 object KyoInstances extends KyoInstances

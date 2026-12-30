@@ -7,6 +7,8 @@ import oauth4s.http.HttpClient
 import oauth4s.http.jdk.JdkHttpClient
 import oauth4s.testkit.FakeAuthorizationServer
 
+import oauth4s.Effect.given
+
 object BlockingExample:
 
   def main(arguments: Array[String]): Unit =

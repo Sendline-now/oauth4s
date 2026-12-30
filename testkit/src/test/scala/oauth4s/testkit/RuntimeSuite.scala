@@ -30,10 +30,9 @@ abstract class RuntimeSuite[F[*]](runtime: String)(using F: Effect[F]) extends A
       val calls     = AtomicInteger(0)
       val delayed   = F.delay(calls.incrementAndGet())
       val suspended = F.suspend(F.pure(calls.incrementAndGet()))
-      val blocking  = F.blocking(calls.incrementAndGet())
       val before    = calls.get()
 
-      (before, unsafeRun(F.flatMap(delayed)(_ => F.flatMap(suspended)(_ => blocking)))) shouldBe (0, 3)
+      (before, unsafeRun(F.flatMap(delayed)(_ => suspended))) shouldBe (0, 2)
     }
 
     "raise, recover and attempt errors, including the ones thrown inside delay, map and flatMap" in {
@@ -73,7 +72,7 @@ abstract class RuntimeSuite[F[*]](runtime: String)(using F: Effect[F]) extends A
       def outcome(fa: => F[Int]): Either[Throwable, Int] =
         val reported = CompletableFuture[Either[Throwable, Int]]()
 
-        unsafeRun(F.background(fa)(result => reported.complete(result): Unit))
+        unsafeRun(Effect.background(fa)(result => reported.complete(result): Unit))
         reported.get(5, TimeUnit.SECONDS)
 
       (outcome(F.pure(1)), outcome(F.raiseError(boom)), outcome(F.delay[Int](throw boom)), outcome(throw boom)) shouldBe (
