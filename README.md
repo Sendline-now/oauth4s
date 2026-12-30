@@ -192,6 +192,7 @@ decode profiles and claims with your own decoders, and to store tokens the way t
 | [HTTP clients](docs/http-clients.md) | the three adapters, redirects, limits, timeouts |
 | [JSON codecs](docs/json-codecs.md) | the built-in codec, the three libraries, storing a token |
 | [Testing](docs/testing.md) | the fake server, the scripted client, the test issuer |
+| [Coming from sttp-oauth2](docs/coming-from-sttp-oauth2.md) | both on one backend, stored tokens and sign-ins in progress, the calls, what may be refused |
 
 [RECIPES.md](RECIPES.md) has longer answers: a sign-in with a cookie, a user's tokens, guarding an API, a provider of
 your own, Sign in with Apple from the key file. Runnable applications for cats-effect, ZIO, `Try` and the providers are
@@ -281,16 +282,19 @@ The reasons, and what was rejected: **[DESIGN.md](DESIGN.md)**.
 ## How it compares
 
 - **[sttp-oauth2](https://github.com/polyvariant/sttp-oauth2)** is an OAuth 2.0 client on sttp, with the
-  authorization code, password and client credentials grants. `oauth4s` adds OpenID Connect (discovery and ID token
-  verification), PKCE by default, the device flow, revocation and introspection, eight providers, and a choice of
-  `java.net.http`, `http4s` or `sttp` underneath.
+  authorization code, password and client credentials grants, and introspection. `oauth4s` adds OpenID Connect
+  (discovery and ID token verification), PKCE by default, the device flow, revocation, eight providers, and a choice of
+  `java.net.http`, `http4s` or `sttp` underneath. The guide [Coming from sttp-oauth2](docs/coming-from-sttp-oauth2.md)
+  shows how to move.
 - **[pac4j](https://github.com/pac4j/pac4j)** is a Java security engine for many protocols (SAML, CAS, LDAP and more),
   with framework bindings such as [play-pac4j](https://github.com/pac4j/play-pac4j). `oauth4s` does OAuth and OpenID
   Connect only, as a plain Scala 3 library.
 - **[jwt-scala](https://github.com/jwt-scala/jwt-scala)** encodes and decodes JWTs; it does not run OAuth flows.
   `oauth4s-jwt` covers what OpenID Connect needs.
-- **[Silhouette](https://github.com/mohiva/play-silhouette)** and **[tsec](https://github.com/jmcardon/tsec)** are
-  archived.
+- **[Silhouette](https://github.com/playframework/play-silhouette)** is an authentication layer for Play: signed-in
+  users, passwords, one-time codes and social providers. The original repository is archived, and the Play organization
+  maintains this fork. `oauth4s` does the OAuth and OpenID Connect part only, in any application.
+- **[tsec](https://github.com/jmcardon/tsec)** is archived.
 
 ## Adopters
 

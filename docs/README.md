@@ -13,6 +13,7 @@ the rest can be read in any order.
 | [Providers](providers.md) | use Google, Microsoft, Apple, Facebook, Instagram, Strava, VK ID or X, or decide how to store and link accounts |
 | [OpenID Connect](openid-connect.md) | use any other OpenID Connect server, verify an ID token, or sign a user out |
 | [The authorization code flow](authorization-code.md) | configure a client, keep the flow between two requests, or learn what is checked |
+| [Coming from sttp-oauth2](coming-from-sttp-oauth2.md) | move an application from sttp-oauth2, its stored tokens and the sign-ins in progress |
 
 ## Tokens and APIs
 
