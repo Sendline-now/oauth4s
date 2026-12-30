@@ -27,7 +27,7 @@ the rest can be read in any order.
 
 | Guide | Read it when you want to |
 | --- | --- |
-| [Runtimes](runtimes.md) | use ZIO, Kyo, rapid or `Try`, or write a runtime |
+| [Runtimes](runtimes.md) | use ZIO, Kyo, rapid, ox or `Try`, or write a runtime |
 | [HTTP clients](http-clients.md) | use the HTTP client you already have, or change a limit or a timeout |
 | [JSON codecs](json-codecs.md) | decode a profile with circe, zio-json or jsoniter, or store a token |
 | [Testing](testing.md) | test a sign-in or a token request with no provider |

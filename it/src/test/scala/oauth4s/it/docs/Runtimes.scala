@@ -32,6 +32,20 @@ object OnZio:
 
   def billing(config: OAuthClientConfig): Billing[Task] = Billing(OAuthClient[Task](config))
 
+object OnOx:
+  import ox.supervised
+
+  import oauth4s.http.HttpClient
+  import oauth4s.http.jdk.JdkHttpClient
+  import oauth4s.runtime.ox.Direct
+
+  import oauth4s.runtime.ox.OxInstances.given
+
+  given HttpClient[Direct] = JdkHttpClient[Direct]()
+
+  def token(config: OAuthClientConfig): TokenResponse =
+    supervised(OAuthClient[Direct](config).clientCredentials())
+
 object OnNothing:
   import scala.util.Try
 

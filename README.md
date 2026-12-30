@@ -18,7 +18,7 @@ providers, or with any server that speaks the protocol, and keeps the tokens of 
 
 If oauth4s saves you time, a ⭐ on GitHub helps other Scala developers find it.
 
-`oauth4s` works with `cats-effect`, `ZIO`, `Kyo`, `rapid` or no effect system at all. The runtime, the HTTP client and
+`oauth4s` works with `cats-effect`, `ZIO`, `Kyo`, `rapid`, `ox` or no effect system at all. The runtime, the HTTP client and
 the JSON library are separate modules, each brought in with one `given`, and `oauth4s-core` depends on none of them.
 
 ## What you get
@@ -45,10 +45,10 @@ This example uses `cats-effect` and the HTTP client of the JDK:
 
 ```scala
 libraryDependencies ++= Seq(
-  "now.sendline" %% "oauth4s-cats"      % "3.0.0", // core + cats-effect
-  "now.sendline" %% "oauth4s-http-jdk"  % "3.0.0", // java.net.http: no HTTP library to add
-  "now.sendline" %% "oauth4s-providers" % "3.0.0", // Google, Microsoft, Apple, …; brings oidc and jwt
-  "now.sendline" %% "oauth4s-testkit"   % "3.0.0" % Test,
+  "now.sendline" %% "oauth4s-cats"      % "3.1.0", // core + cats-effect
+  "now.sendline" %% "oauth4s-http-jdk"  % "3.1.0", // java.net.http: no HTTP library to add
+  "now.sendline" %% "oauth4s-providers" % "3.1.0", // Google, Microsoft, Apple, …; brings oidc and jwt
+  "now.sendline" %% "oauth4s-testkit"   % "3.1.0" % Test,
 )
 ```
 
@@ -81,7 +81,7 @@ def signedIn(flow: AuthorizationFlow, requestUrl: String): IO[Login] =
 picture. Keep the flow in a cookie or a session between the two requests;
 [FlowSeal](docs/authorization-code.md#what-a-flow-carries) makes it fit for a cookie.
 
-`oauth4s` needs Scala 3.9 or newer and JDK 17 or newer (21 for `oauth4s-rapid`, 25 for `oauth4s-kyo`).
+`oauth4s` needs Scala 3.9 or newer and JDK 17 or newer (21 for `oauth4s-rapid` and `oauth4s-ox`, 25 for `oauth4s-kyo`).
 [Getting started](docs/getting-started.md) explains each line, and has a complete program you can run without an account
 at a provider.
 
@@ -157,6 +157,7 @@ def signedIn(server: FakeAuthorizationServer, client: OidcClient[IO], redirect: 
 | `oauth4s-zio` | `zio.Task` | `oauth4s.runtime.zio.ZioInstances.given` |
 | `oauth4s-kyo` | `A < (Async & Abort[Throwable])` | `oauth4s.runtime.kyo.KyoInstances.given` |
 | `oauth4s-rapid` | `rapid.Task` | `oauth4s.runtime.rapid.RapidInstances.given` |
+| `oauth4s-ox` | `Direct[A]`, which is `Ox ?=> A` | `oauth4s.runtime.ox.OxInstances.given` |
 | `oauth4s-core` | `scala.util.Try`, on the calling thread | nothing |
 
 To change runtime, swap the module and the import. The calls stay the same. See [Runtimes](docs/runtimes.md).
@@ -188,7 +189,7 @@ decode profiles and claims with your own decoders, and to store tokens the way t
 | [Other grants and fresh tokens](docs/other-grants.md) | client credentials, refresh, devices, revocation, introspection, `TokenSource` |
 | [JWT, JWK and JWKS](docs/jwt.md) | checking bearer tokens, rules, algorithms, signing |
 | [Errors](docs/errors.md) | `OAuthError`, `JwtError`, what is safe to log |
-| [Runtimes](docs/runtimes.md) | the four runtimes, `Try`, a runtime of your own |
+| [Runtimes](docs/runtimes.md) | the five runtimes, `Try`, a runtime of your own |
 | [HTTP clients](docs/http-clients.md) | the three adapters, redirects, limits, timeouts |
 | [JSON codecs](docs/json-codecs.md) | the built-in codec, the three libraries, storing a token |
 | [Testing](docs/testing.md) | the fake server, the scripted client, the test issuer |
@@ -208,7 +209,7 @@ Published for `Scala 3.9 LTS` under `now.sendline`:
 | `oauth4s-jwt` | core | JWT parsing, verification and signing, JWK, JWKS with a cached remote source |
 | `oauth4s-oidc` | core, jwt | `OidcClient`: ID token validation, UserInfo, logout |
 | `oauth4s-providers` | oidc | Google, Microsoft, Apple, Facebook, Instagram, Strava, VK ID, X, and `Provider.oauth` / `Provider.oidc` for your own |
-| `oauth4s-cats`, `-zio`, `-kyo`, `-rapid` | core, the runtime | `Effect[F]` |
+| `oauth4s-cats`, `-zio`, `-kyo`, `-rapid`, `-ox` | core, the runtime | `Effect[F]` |
 | `oauth4s-http-jdk` | core | `HttpClient[F]` on `java.net.http` |
 | `oauth4s-http4s` | core, http4s-client 0.23 | `HttpClient[F]` on an http4s `Client` |
 | `oauth4s-sttp` | core, sttp client 4 | `HttpClient[F]` on an sttp `Backend` |
@@ -231,7 +232,7 @@ flowchart LR
     oidc["oauth4s-oidc<br/>discovery · ID token · UserInfo · logout"] --> jwt
     jwt["oauth4s-jwt<br/>JWT · JWK · JWKS"] --> core
 
-    RT["runtime<br/>cats-effect · ZIO · Kyo · rapid"] -->|given Effect| core
+    RT["runtime<br/>cats-effect · ZIO · Kyo · rapid · ox"] -->|given Effect| core
     HT["http<br/>java.net.http · http4s · sttp"] -->|HttpClient| core
     JS["json<br/>circe · zio-json · jsoniter"] -->|given JsonCodec| core
 ```

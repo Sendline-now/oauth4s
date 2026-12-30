@@ -3,6 +3,19 @@
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] - 2026-12-31
+
+Binary compatible with 3.0.0.
+
+### Added
+
+- `oauth4s-ox`, a fifth runtime. On [ox](https://ox.softwaremill.com) a call inside a `supervised` scope returns its
+  result. Needs JDK 21. See [ox](docs/runtimes.md#ox).
+
+### Changed
+
+- bridge4s 1.0.1. A token renewal is started with its `startDetached`.
+
 ## [3.0.0] - 2026-12-31
 
 Not binary compatible with 2.x: recompile. A service that only calls the client needs no edit. See

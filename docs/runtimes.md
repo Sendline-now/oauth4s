@@ -27,12 +27,13 @@ given HttpClient[IO] = JdkHttpClient[IO]()
 def billing(config: OAuthClientConfig): Billing[IO] = Billing(OAuthClient[IO](config))
 ```
 
-* [The four runtimes and none](#the-four-runtimes-and-none)
+* [The five runtimes and none](#the-five-runtimes-and-none)
 * [ZIO](#zio)
+* [ox](#ox)
 * [Without an effect system](#without-an-effect-system)
 * [A runtime of your own](#a-runtime-of-your-own)
 
-## The four runtimes and none
+## The five runtimes and none
 
 | Module | Import | Effect |
 | --- | --- | --- |
@@ -40,6 +41,7 @@ def billing(config: OAuthClientConfig): Billing[IO] = Billing(OAuthClient[IO](co
 | `oauth4s-zio` | `oauth4s.runtime.zio.ZioInstances.given` | `zio.Task` |
 | `oauth4s-kyo` | `oauth4s.runtime.kyo.KyoInstances.given` | `KIO[A] = A < (Async & Abort[Throwable])` |
 | `oauth4s-rapid` | `oauth4s.runtime.rapid.RapidInstances.given` | `rapid.Task` |
+| `oauth4s-ox` | `oauth4s.runtime.ox.OxInstances.given` | `Direct[A]`, which is `Ox ?=> A` |
 | `oauth4s-core` | nothing | `scala.util.Try`, on the calling thread |
 
 ## ZIO
@@ -58,6 +60,27 @@ given HttpClient[Task] = JdkHttpClient[Task]()
 
 def billing(config: OAuthClientConfig): Billing[Task] = Billing(OAuthClient[Task](config))
 ```
+
+## ox
+
+Inside `supervised` a call returns its result, and a failure is thrown as an `OAuthError`:
+
+```scala
+import ox.supervised
+
+import oauth4s.http.HttpClient
+import oauth4s.http.jdk.JdkHttpClient
+import oauth4s.runtime.ox.Direct
+
+import oauth4s.runtime.ox.OxInstances.given
+
+given HttpClient[Direct] = JdkHttpClient[Direct]()
+
+def token(config: OAuthClientConfig): TokenResponse =
+  supervised(OAuthClient[Direct](config).clientCredentials())
+```
+
+A token renewal serves everyone who waits for it, so it does not end with the scope that asked first. Needs JDK 21.
 
 ## Without an effect system
 
@@ -81,7 +104,7 @@ def token(config: OAuthClientConfig): Try[TokenResponse] =
 
 `Effect[F]` is `bridge4s.AsyncEffect[F]`. The bridge4s guide
 [Write an instance](https://github.com/Sendline-now/bridge4s/blob/main/docs/testing.md#write-an-instance) says what one
-needs. Two members matter most here: `start`, which lets one token renewal serve everyone who waits for it, and `realTime`,
+needs. Two members matter most here: `startDetached`, which lets one token renewal serve everyone who waits for it, and `realTime`,
 which token expiry is read from.
 
 `fromCompletableFuture` has to carry on with a thread of the runtime, not with the one that completed the future. The

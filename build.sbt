@@ -1,7 +1,7 @@
 import Dependencies.Versions
 import com.typesafe.tools.mima.plugin.MimaKeys.mimaPreviousArtifacts
 
-lazy val binaryCompatibleWith = Set.empty[String]
+lazy val binaryCompatibleWith = Set("3.0.0")
 
 lazy val requiredJdk = 25
 
@@ -35,7 +35,7 @@ lazy val commonSettings = Seq(
   organizationHomepage   := Some(uri("https://oss.sendline.now/")),
   homepage               := Some(uri("https://oss.sendline.now/oauth4s/")),
   description            := "OAuth 2.0 and OpenID Connect client for Scala 3: any runtime, any JSON codec, any HTTP client",
-  version                := "3.0.0",
+  version                := "3.1.0",
   versionScheme          := Some("semver-spec"),
   scalaVersion           := Versions.scala3,
   parallelExecution      := true,
@@ -192,11 +192,21 @@ lazy val rapid = project
   )
   .dependsOn(core, testkit % "test->test")
 
+lazy val ox = project
+  .in(file("runtime/ox"))
+  .settings(commonSettings)
+  .settings(
+    name                  := "oauth4s-ox",
+    mimaPreviousArtifacts := Set.empty,
+    libraryDependencies ++= Dependencies.Ox.all,
+  )
+  .dependsOn(core, testkit % "test->test")
+
 lazy val runtime = project
   .in(file("runtime"))
   .settings(commonSettings)
   .settings(aggregateSettings)
-  .aggregate(cats, zio, kyo, rapid)
+  .aggregate(cats, zio, kyo, rapid, ox)
 
 lazy val circe = project
   .in(file("json/circe"))
@@ -266,7 +276,7 @@ lazy val it = project
       s"-Doauth4s.examples=${(Test / scalaSource).value / "oauth4s" / "it" / "docs"}",
     ),
   )
-  .dependsOn(core, cats, zio, jdkHttp, http4s, sttp, circe, oidc, providers, testkit % "compile->compile;test->test")
+  .dependsOn(core, cats, zio, ox, jdkHttp, http4s, sttp, circe, oidc, providers, testkit % "compile->compile;test->test")
 
 lazy val benchmarks = project
   .in(file("benchmarks"))
@@ -290,7 +300,7 @@ lazy val clientBenchmarks = project
     Jmh / dependencyClasspath += Attributed.blank((Compile / packageBin).value),
     libraryDependencies ++= Dependencies.Benchmarks.clients,
   )
-  .dependsOn(benchmarks, jdkHttp, http4s, sttp, cats, zio, kyo, rapid)
+  .dependsOn(benchmarks, jdkHttp, http4s, sttp, cats, zio, kyo, rapid, ox)
 
 lazy val root = project
   .in(file("."))

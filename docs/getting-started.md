@@ -17,17 +17,17 @@ A runtime, an HTTP client, and what you want to do with them:
 
 ```scala
 libraryDependencies ++= Seq(
-  "now.sendline" %% "oauth4s-cats"      % "3.0.0", // core + cats-effect
-  "now.sendline" %% "oauth4s-http-jdk"  % "3.0.0", // java.net.http: no HTTP library to add
-  "now.sendline" %% "oauth4s-providers" % "3.0.0", // Google, Microsoft, Apple, …; brings oidc and jwt
-  "now.sendline" %% "oauth4s-testkit"   % "3.0.0" % Test,
+  "now.sendline" %% "oauth4s-cats"      % "3.1.0", // core + cats-effect
+  "now.sendline" %% "oauth4s-http-jdk"  % "3.1.0", // java.net.http: no HTTP library to add
+  "now.sendline" %% "oauth4s-providers" % "3.1.0", // Google, Microsoft, Apple, …; brings oidc and jwt
+  "now.sendline" %% "oauth4s-testkit"   % "3.1.0" % Test,
 )
 ```
 
 A service that only asks for tokens of its own does not need `oauth4s-providers`. The
 [module table](../README.md#modules) lists every artifact.
 
-Requirements: Scala 3.9 or newer, and JDK 17 or newer. `oauth4s-rapid` needs 21 and `oauth4s-kyo` needs 25, like the
+Requirements: Scala 3.9 or newer, and JDK 17 or newer. `oauth4s-rapid` and `oauth4s-ox` need 21, `oauth4s-kyo` needs 25, like the
 libraries they wrap.
 
 ## A first run, without an account
@@ -128,7 +128,7 @@ Two things are yours:
 | `oauth4s.http` | `HttpClient`, `HttpRequest`, `HttpResponse` |
 | `oauth4s.json` | `Json`, `JsonCodec`, `JsonDecoder`, `JsonError` |
 | `oauth4s.testkit` | `FakeAuthorizationServer`, `StubHttpClient`, `TestIssuer` |
-| `oauth4s.runtime.cats`, `.zio`, `.kyo`, `.rapid` | the `given` instances of a runtime |
+| `oauth4s.runtime.cats`, `.zio`, `.kyo`, `.rapid`, `.ox` | the `given` instances of a runtime |
 | `oauth4s.http.jdk`, `.http4s`, `.sttp` | `JdkHttpClient`, `Http4sHttpClient`, `SttpHttpClient` |
 | `oauth4s.json.circe`, `.zio`, `.jsoniter` | the `given` instances of a JSON library |
 
@@ -138,7 +138,7 @@ Every piece is replaceable without touching the code between the imports:
 
 | To change | Swap | For |
 | --- | --- | --- |
-| the runtime | `oauth4s-cats` and its import | `oauth4s-zio`, `oauth4s-kyo`, `oauth4s-rapid`, or nothing at all for `scala.util.Try` |
+| the runtime | `oauth4s-cats` and its import | `oauth4s-zio`, `oauth4s-kyo`, `oauth4s-rapid`, `oauth4s-ox`, or nothing at all for `scala.util.Try` |
 | the HTTP client | `oauth4s-http-jdk` and `JdkHttpClient` | `oauth4s-http4s`, `oauth4s-sttp`, or [one of your own](http-clients.md#a-client-of-your-own) |
 | the JSON library | nothing: a codec is built in | `oauth4s-circe`, `oauth4s-zio-json`, `oauth4s-jsoniter` |
 | the provider | `Google` | another of the [eight](providers.md), any OpenID Connect issuer, or a plain OAuth 2.0 server |
