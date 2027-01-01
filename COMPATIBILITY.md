@@ -122,15 +122,15 @@ thread; an `Effect` of your own keeps working through the default `fromCompletab
 | JDK, to run | 17 or newer: every module is compiled to Java 17 class files. `oauth4s-rapid` and `oauth4s-ox` need 21, because both run on virtual threads, and `oauth4s-kyo` needs 25, because Kyo ships Java 25 class files |
 | JDK, to build | 25 or newer, checked when the build loads |
 | cats-effect | `3.7.2` |
-| ZIO | `2.1.27` |
+| ZIO | `2.2.0` |
 | Kyo | `1.0.0-RC7` |
 | rapid | `2.10.0` |
 | ox | `1.1.3` |
 | http4s | `0.23.39` (`http4s-client` only) |
-| sttp client | `4.1.4` |
+| sttp client | `4.2.0` |
 | circe | `0.14.17` |
 | zio-json | `1.1.3` |
-| jsoniter-scala | `2.45.0` (`jsoniter-scala-core` only; the macros are yours to add) |
+| jsoniter-scala | `2.46.0` (`jsoniter-scala-core` only; the macros are yours to add) |
 
 `oauth4s-core`, `oauth4s-jwt`, `oauth4s-oidc`, `oauth4s-providers`, `oauth4s-http-jdk` and `oauth4s-testkit` have no
 dependency outside the JDK and the Scala library. Cryptography is `java.security` and `javax.crypto`; no provider is

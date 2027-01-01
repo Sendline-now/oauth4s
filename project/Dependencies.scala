@@ -11,7 +11,7 @@ object Dependencies {
 
     val bridge4s = "1.0.1"
 
-    val zio = "2.1.28"
+    val zio = "2.2.0"
 
     val kyo = "1.0.0-RC7"
 
@@ -25,7 +25,7 @@ object Dependencies {
 
     val circe    = "0.14.17"
     val zioJson  = "1.1.3"
-    val jsoniter = "2.45.0"
+    val jsoniter = "2.46.0"
 
     val scalatest = "3.2.20"
 
